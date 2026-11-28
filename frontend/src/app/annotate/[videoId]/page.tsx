@@ -41,17 +41,6 @@ export default async function VideoPage({ params, searchParams }: Context) {
   ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
   const answersError = annotationResult.error ?? decisionResult.error ?? entityResult.error;
   if (answersError) throw new Error(answersError.message);
-  const initialDrafts = drafts.map((draft) => {
-    const mine = annotationResult.data?.find((item) => item.draft_id === draft.id);
-    return { ...draft, verdict: mine?.verdict ?? null, reason_code: mine?.reason_code ?? null,
-      reason_note: mine?.reason_note ?? null, edited_answer: mine?.edited_answer ?? null,
-      generated_answer: mine?.generated_answer ?? null,
-      human_keyframes_s: mine?.human_keyframes_s ?? [],
-      slots: mine?.slots ?? null, codebook_version: mine?.codebook_version ?? null,
-      predicted_keyframes_s: mine ? draft.predicted_keyframes_s : null,
-      decision: decisionResult.data?.find((item) => item.draft_id === draft.id) ?? null,
-    };
-  }).sort((a, b) => groupOrder(a.qgroup) - groupOrder(b.qgroup));
   let adminAnswers: {
     annotator_id: string; annotator_name: string; annotator_email: string; assignment_status: string;
     answer_format: "text" | "slots"; qgroup: string; question: string; verdict: string | null;
@@ -59,6 +48,7 @@ export default async function VideoPage({ params, searchParams }: Context) {
   }[] | undefined;
   let adminHasSlotAssignment = false;
   let adminEntities: { entity_key: string; cells: Record<string, unknown> }[] = [];
+  let selectedAdminSlotAnswers: typeof adminAnswers = undefined;
   if (profile.role === "admin" && draftIds.length) {
     const admin = createAdminClient();
     const [adminAssignments, adminAnnotations] = await Promise.all([
@@ -84,6 +74,7 @@ export default async function VideoPage({ params, searchParams }: Context) {
     }).sort((a, b) => a.annotator_name.localeCompare(b.annotator_name, "vi")
       || groupOrder(a.qgroup) - groupOrder(b.qgroup));
     const slotAnnotatorId = (adminAssignments.data ?? []).find((assignment) => assignment.answer_format === "slots")?.annotator_id;
+    selectedAdminSlotAnswers = adminAnswers.filter((answer) => answer.annotator_id === slotAnnotatorId);
     if (slotAnnotatorId) {
       const entities = await admin.from("video_entities").select("entity_key,cells")
         .eq("video_id", videoId).eq("annotator_id", slotAnnotatorId).order("entity_key");
@@ -91,6 +82,21 @@ export default async function VideoPage({ params, searchParams }: Context) {
       adminEntities = (entities.data ?? []).map((row) => ({ entity_key: row.entity_key as string, cells: row.cells as Record<string, unknown> }));
     }
   }
+  const selectedByGroup = new Map((selectedAdminSlotAnswers ?? []).map((answer) => [answer.qgroup, answer]));
+  const initialDrafts = drafts.map((draft) => {
+    const own = annotationResult.data?.find((item) => item.draft_id === draft.id);
+    const adminAnswer = selectedByGroup.get(draft.qgroup);
+    return { ...draft, verdict: own?.verdict ?? adminAnswer?.verdict ?? null,
+      reason_code: own?.reason_code ?? null, reason_note: own?.reason_note ?? null,
+      edited_answer: own?.edited_answer ?? adminAnswer?.edited_answer ?? null,
+      generated_answer: own?.generated_answer ?? null,
+      human_keyframes_s: own?.human_keyframes_s ?? [],
+      slots: own?.slots ?? adminAnswer?.slots ?? null,
+      codebook_version: own?.codebook_version ?? adminAnswer?.codebook_version ?? null,
+      predicted_keyframes_s: own ? draft.predicted_keyframes_s : null,
+      decision: decisionResult.data?.find((item) => item.draft_id === draft.id) ?? null,
+    };
+  }).sort((a, b) => groupOrder(a.qgroup) - groupOrder(b.qgroup));
   const displaySlotForm = slotForm || requestedFormat === "slots" || adminHasSlotAssignment
   // features/c-training-gate: the training videos the caller watched; admins are not gated (null).
   const trainingResult = slotForm && profile.role !== "admin"
@@ -106,5 +112,5 @@ export default async function VideoPage({ params, searchParams }: Context) {
     initialEntities={(entityResult.data ?? []).length > 0
       ? (entityResult.data ?? []).map((row) => ({ key: row.entity_key as string, cells: row.cells as Record<string, unknown> }))
       : adminEntities.map((row) => ({ key: row.entity_key, cells: row.cells }))}
-    adminAnswers={adminAnswers} />;
+    adminAnswers={adminAnswers} hideAdminReview={displaySlotForm && profile.role === "admin"} />;
 }

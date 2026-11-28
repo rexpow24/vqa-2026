@@ -125,7 +125,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
           <label className="basis-full text-xs text-muted">Ghi chú xử lý<input value={summaries[report.id] ?? ""} maxLength={500} onChange={(event) => setSummaries((current) => ({ ...current, [report.id]: event.target.value }))}
             className="mt-1 block w-full max-w-xl rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground" /></label>
           {report.reason !== "cell_conflict" && <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "needs_relabel")} className="rounded bg-accent px-3 py-1.5 text-sm text-white">Cần gán nhãn lại</button>}
-          <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-border px-3 py-1.5 text-sm text-muted">Đóng báo cáo nhầm</button>
+          <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-amber/70 bg-amber/10 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/20">Đóng báo cáo nhầm</button>
         </div>}
         {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
         {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}

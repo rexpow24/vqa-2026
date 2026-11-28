@@ -63,11 +63,11 @@ async function requestJson<T>(url: string, body?: object): Promise<T> {
 }
 
 export function HostedLabeling({ video, initialAssignment, initialLabel, initialDrafts, labelDecision,
-  answerFormat = "text", initialEntities = [], adminAnswers, trainingsDone = null }: {
+  answerFormat = "text", initialEntities = [], adminAnswers, hideAdminReview = false, trainingsDone = null }: {
   video: Video; initialAssignment: Assignment | null; initialLabel: Label | null; initialDrafts: HostedDraft[];
   labelDecision: EventLabel | null;
   // "slots": S, E, C, O, R, Prev are answered with the slot form; N and Attr stay text.
-  answerFormat?: "text" | "slots"; initialEntities?: Entity[]; adminAnswers?: AdminAnswer[];
+  answerFormat?: "text" | "slots"; initialEntities?: Entity[]; adminAnswers?: AdminAnswer[]; hideAdminReview?: boolean;
   /** Training ids the caller completed (features/c-training-gate); null when not gated (admins). */
   trainingsDone?: string[] | null;
 }) {
@@ -283,7 +283,7 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
         </div>}
       </div>
       <div className="flex flex-col gap-3">
-        {adminAnswers !== undefined && <AdminAnswerReview answers={adminAnswers} />}
+        {adminAnswers !== undefined && !hideAdminReview && <AdminAnswerReview answers={adminAnswers} />}
         {shown.map((draft) => answerFormat === "slots" && draft.qgroup === "N"
           ? <DerivedSummaryCard key={draft.id} draft={draft} />
           : slotForm(draft) ? (draft.qgroup === "E"
