@@ -128,7 +128,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
           <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-border px-3 py-1.5 text-sm text-muted">Đóng báo cáo</button>
         </div>}
         {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
-        {report.video && <Link href={`/annotate/${report.video.id}`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video gán nhãn</Link>}
+        {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}
       </article>)}</div>}
   </div>;
 }

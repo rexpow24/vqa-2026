@@ -6,11 +6,12 @@ import { groupOrder } from "@/lib/qgroups";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireWelcome } from "@/lib/trainings-server";
 
-type Context = { params: Promise<{ videoId: string }> };
+type Context = { params: Promise<{ videoId: string }>; searchParams?: Promise<{ format?: string }> };
 
-export default async function VideoPage({ params }: Context) {
+export default async function VideoPage({ params, searchParams }: Context) {
   const profile = await requireProfile();
   const { videoId } = await params;
+  const requestedFormat = (await searchParams)?.format;
   const supabase = await createClient();
   // features/welcome-gate: before any of the video is read, so nothing of it reaches an untrained annotator.
   await requireWelcome(supabase, profile);
@@ -56,6 +57,8 @@ export default async function VideoPage({ params }: Context) {
     answer_format: "text" | "slots"; qgroup: string; question: string; verdict: string | null;
     edited_answer: string | null; slots: Record<string, unknown> | null; codebook_version: string | null;
   }[] | undefined;
+  let adminHasSlotAssignment = false;
+  let adminEntities: { entity_key: string; cells: Record<string, unknown> }[] = [];
   if (profile.role === "admin" && draftIds.length) {
     const admin = createAdminClient();
     const [adminAssignments, adminAnnotations] = await Promise.all([
@@ -64,6 +67,7 @@ export default async function VideoPage({ params }: Context) {
     ]);
     const adminError = adminAssignments.error ?? adminAnnotations.error;
     if (adminError) throw new Error(adminError.message);
+    adminHasSlotAssignment = (adminAssignments.data ?? []).some((assignment) => assignment.answer_format === "slots");
     const assignmentByAnnotator = new Map((adminAssignments.data ?? []).map((assignment) => [assignment.annotator_id, assignment]));
     const draftById = new Map(drafts.map((draft) => [draft.id, draft]));
     adminAnswers = (adminAnnotations.data ?? []).flatMap((annotation) => {
@@ -79,7 +83,15 @@ export default async function VideoPage({ params }: Context) {
         codebook_version: annotation.codebook_version }];
     }).sort((a, b) => a.annotator_name.localeCompare(b.annotator_name, "vi")
       || groupOrder(a.qgroup) - groupOrder(b.qgroup));
+    const slotAnnotatorId = (adminAssignments.data ?? []).find((assignment) => assignment.answer_format === "slots")?.annotator_id;
+    if (slotAnnotatorId) {
+      const entities = await admin.from("video_entities").select("entity_key,cells")
+        .eq("video_id", videoId).eq("annotator_id", slotAnnotatorId).order("entity_key");
+      if (entities.error) throw new Error(entities.error.message);
+      adminEntities = (entities.data ?? []).map((row) => ({ entity_key: row.entity_key as string, cells: row.cells as Record<string, unknown> }));
+    }
   }
+  const displaySlotForm = slotForm || requestedFormat === "slots" || adminHasSlotAssignment
   // features/c-training-gate: the training videos the caller watched; admins are not gated (null).
   const trainingResult = slotForm && profile.role !== "admin"
     ? await supabase.from("training_completions").select("training").eq("annotator_id", profile.id)
@@ -90,7 +102,9 @@ export default async function VideoPage({ params }: Context) {
     initialLabel={labelResult.data as { event_label: "accident" | "near-miss" } | null}
     initialDrafts={initialDrafts as HostedDraft[]}
     labelDecision={(labelDecisionResult.data?.event_label ?? null) as "accident" | "near-miss" | null}
-    answerFormat={slotForm ? "slots" : "text"}
-    initialEntities={(entityResult.data ?? []).map((row) => ({ key: row.entity_key as string, cells: row.cells as Record<string, unknown> }))}
+    answerFormat={displaySlotForm ? "slots" : "text"}
+    initialEntities={(entityResult.data ?? []).length > 0
+      ? (entityResult.data ?? []).map((row) => ({ key: row.entity_key as string, cells: row.cells as Record<string, unknown> }))
+      : adminEntities.map((row) => ({ key: row.entity_key, cells: row.cells }))}
     adminAnswers={adminAnswers} />;
 }
