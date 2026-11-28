@@ -121,11 +121,11 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
             : report.final_answer && <div className="mt-3 rounded border border-green/30 bg-green/10 p-3"><p className="text-sm"><strong>Đáp án admin:</strong> {report.final_answer}</p>
               <pre className="mt-2 whitespace-pre-wrap text-xs">{zaloSummary(report, report.final_answer)}</pre><button type="button" onClick={() => void copySummary(report)} className="mt-2 rounded border border-green/40 px-3 py-1.5 text-sm text-green">Chép kết quả gửi annotator</button></div>}
         </div>}
-        {report.reason !== "cell_conflict" && report.status === "open" && <div className="mt-3 flex flex-wrap gap-2">
+        {report.status === "open" && <div className="mt-3 flex flex-wrap gap-2">
           <label className="basis-full text-xs text-muted">Ghi chú xử lý<input value={summaries[report.id] ?? ""} maxLength={500} onChange={(event) => setSummaries((current) => ({ ...current, [report.id]: event.target.value }))}
             className="mt-1 block w-full max-w-xl rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground" /></label>
-          <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "needs_relabel")} className="rounded bg-accent px-3 py-1.5 text-sm text-white">Cần gán nhãn lại</button>
-          <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-border px-3 py-1.5 text-sm text-muted">Đóng báo cáo</button>
+          {report.reason !== "cell_conflict" && <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "needs_relabel")} className="rounded bg-accent px-3 py-1.5 text-sm text-white">Cần gán nhãn lại</button>}
+          <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-border px-3 py-1.5 text-sm text-muted">Đóng báo cáo nhầm</button>
         </div>}
         {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
         {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}
