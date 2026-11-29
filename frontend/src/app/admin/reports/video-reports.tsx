@@ -25,6 +25,7 @@ const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resol
 export function VideoReports({ initialReports }: { initialReports: VideoReportRow[] }) {
   const [reports, setReports] = useState(initialReports);
   const [filter, setFilter] = useState<Status | "all">("open");
+  const [annotatorFilter, setAnnotatorFilter] = useState("all");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -32,7 +33,12 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const openCount = reports.filter((report) => report.status === "open").length;
   const resolvedCount = reports.length - openCount;
-  const visible = filter === "all" ? reports : reports.filter((report) => filter === "open" ? report.status === "open" : report.status === filter);
+  const annotators = [...new Map(reports.filter((report) => report.annotator_id).map((report) => [report.annotator_id, {
+    id: report.annotator_id,
+    label: report.annotator?.name || report.annotator?.email || report.annotator_id,
+  }])).values()].sort((a, b) => a.label.localeCompare(b.label, "vi"));
+  const visible = reports.filter((report) => (filter === "all" || report.status === filter)
+    && (annotatorFilter === "all" || report.annotator_id === annotatorFilter));
   function tally(report: VideoReportRow) {
     const counts = new Map<string, number>();
     for (const vote of report.votes) counts.set(vote.answer, (counts.get(vote.answer) ?? 0) + 1);
@@ -96,6 +102,17 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
         {value === "all" ? "Tất cả" : statusLabel[value]} <span className="ml-1 text-xs">{value === "all" ? reports.length : reports.filter((row) => row.status === value).length}</span>
       </button>)}
     </div>
+    <label className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted">Lọc theo annotator</span>
+      <select value={annotatorFilter} onChange={(event) => setAnnotatorFilter(event.target.value)}
+        className="min-w-56 rounded border border-border bg-background px-3 py-2 text-foreground">
+        <option value="all">Tất cả annotator</option>
+        {annotators.map((annotator) => <option key={annotator.id} value={annotator.id}>{annotator.label}</option>)}
+      </select>
+      {annotatorFilter !== "all" && <button type="button" onClick={() => setAnnotatorFilter("all")}
+        className="rounded border border-border px-3 py-2 text-muted hover:text-foreground">Xóa lọc</button>}
+      <span className="text-xs text-muted">Hiển thị {visible.length} / {reports.length} báo cáo</span>
+    </label>
     {message && <p role="status" className="rounded border border-green/40 bg-green/10 p-3 text-sm text-green">{message}</p>}
     {error && <p role="alert" className="rounded border border-red/40 bg-red/10 p-3 text-sm text-red">{error}</p>}
     {visible.length === 0 ? <p className="rounded-md border border-border bg-surface p-5 text-sm text-muted">Không có conflict trong mục này.</p>
