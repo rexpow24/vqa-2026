@@ -12,24 +12,19 @@ test("S.v1 fills the guideline template with the chosen labels", () => {
 
 const S2 = {
   weather: { option: "weather.no_rain" }, light: { option: "light.day" }, road_type: { option: "road_type.one_way" },
-  segment: { option: "segment.straight" }, surface: { option: "surface.dry" }, density: { option: "density.sparse" },
-  surface_material: { option: "surface_material.asphalt" },
+  segment: { option: "segment.straight" }, surface: { option: "surface.dry" },
 };
 
-test("S.v3 adds concrete while preserving the road sentence", () => {
-  assert.equal(compose("S", S2), "Trời tạnh ráo, ban ngày, đường một chiều tại đoạn đường thẳng, mặt đường nhựa khô, mật độ xe thưa.");
-  assert.equal(compose("S", { ...S2, surface_material: { option: "surface_material.concrete" } }),
-    "Trời tạnh ráo, ban ngày, đường một chiều tại đoạn đường thẳng, mặt đường bê tông khô, mật độ xe thưa.");
+test("S.v4 composes only the current context fields", () => {
+  assert.equal(compose("S", S2), "Trời tạnh ráo, ban ngày, đường một chiều tại đoạn đường thẳng, mặt đường khô.");
 });
 
-test("S.v2 leaves out the parts that are unclear, and needs every cell", () => {
+test("S.v4 leaves out unclear parts and needs every current cell", () => {
   assert.equal(compose("S", { ...S2, weather: { option: "weather.unclear" }, segment: { option: "segment.unclear" },
-    surface_material: { option: "surface_material.unclear" } }), "Ban ngày, đường một chiều, mặt đường khô, mật độ xe thưa.");
-  assert.equal(compose("S", { ...S2, surface_material: { option: "surface_material.dirt" }, surface: { option: "surface.unclear" } }),
-    "Trời tạnh ráo, ban ngày, đường một chiều tại đoạn đường thẳng, mặt đường đất cát, mật độ xe thưa.");
+    surface: { option: "surface.unclear" } }), "Ban ngày, đường một chiều.");
   assert.throws(() => compose("S", { ...S2, weather: { option: "weather.overcast" } }), { code: "unknown_option" });
-  const noMaterial = Object.fromEntries(Object.entries(S2).filter(([key]) => key !== "surface_material"));
-  assert.throws(() => compose("S", noMaterial), { code: "missing_cell" });
+  const noSurface = Object.fromEntries(Object.entries(S2).filter(([key]) => key !== "surface"));
+  assert.throws(() => compose("S", noSurface), { code: "missing_cell" });
 });
 
 test("render drops an optional part with an empty placeholder and a part whose placeholders are all empty", () => {

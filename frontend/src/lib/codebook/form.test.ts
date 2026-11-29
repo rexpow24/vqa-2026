@@ -253,6 +253,7 @@ test("O.v2 on a collision asks the signs, grouped by level, and derives the leve
     ["sign.vehicle_fell", "va chạm vừa"], ["sign.person_fell", "va chạm vừa"],
     ["sign.spun_or_lost_control", "va chạm vừa"], ["sign.visible_body_damage", "va chạm vừa"],
     ["sign.overturned", "va chạm mạnh"], ["sign.person_thrown", "va chạm mạnh"],
+    ["sign.vehicle_shifted_slightly", "va chạm vừa"],
     ["sign.vehicle_thrown", "va chạm mạnh"], ["sign.major_deformation", "va chạm mạnh"],
   ]);
   const damaged = fill("O", context, [["outer.signs", { options: ["sign.visible_body_damage", "sign.person_fell", "sign.vehicle_fell"] }]], start);
@@ -262,8 +263,13 @@ test("O.v2 on a collision asks the signs, grouped by level, and derives the leve
   assert.deepEqual(problems("O", damaged, context), {});
   assert.deepEqual(buildSlots("O", { ...damaged, refs: ["B"] }, context).parties,
     [{ entity: "A" }, { entity: "B" }]);
-  assert.equal(problems("O", damaged, { ...context, entities: context.entities.slice(0, 1) }).entities,
-    "Cần khai báo đủ bên A và B ở nhóm E trước khi lưu nhóm O.");
+  const singleParty = { ...context, entities: context.entities.slice(0, 1) };
+  assert.deepEqual(buildSlots("O", damaged, singleParty).parties, [{ entity: "A" }]);
+  assert.deepEqual(problems("O", damaged, singleParty), {});
+  assert.equal(problems("O", damaged, { ...context, entities: [] }).entities,
+    "Cần khai báo bên liên quan ở nhóm E trước khi lưu nhóm O.");
+  assert.equal(preview("O", buildSlots("O", damaged, singleParty), singleParty),
+    "Xe ô tô (có camera hành trình): xe đổ tại chỗ, người ngã tại chỗ, có hư hỏng nhìn thấy được ở thân xe (ô tô).");
   assert.equal(preview("O", buildSlots("O", damaged, context), context),
     "Xe ô tô (có camera hành trình) và xe máy màu đỏ va chạm vừa, xe đổ tại chỗ, người ngã tại chỗ, có hư hỏng nhìn thấy được ở thân xe (ô tô).");
   // A severe sign lifts the level; the moderate signs stay recorded.

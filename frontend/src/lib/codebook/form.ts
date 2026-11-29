@@ -560,8 +560,9 @@ export function problems(qgroup: string, given: FormState, context: FormContext)
   }
   const refs = visible.find((item) => item.kind === "refs");
   if (refs && state.refs.length > 2) out[refs.key] = "Chọn tối đa 2 bên.";
-  if (qgroup === "O" && book.version >= 3 && outcomePartyKeysOf(context).length !== 2) {
-    out.entities = "Cần khai báo đủ bên A và B ở nhóm E trước khi lưu nhóm O.";
+  if (qgroup === "O" && book.version >= 3 && (context.entities.length === 0
+      || outcomePartyKeysOf(context).length !== Math.min(2, context.entities.length))) {
+    out.entities = "Cần khai báo bên liên quan ở nhóm E trước khi lưu nhóm O.";
   }
   if (qgroup === "O" && !deriveOutcome(context.cause, null)) {
     out["outer.level"] = "Lưu nhóm C trước để hệ thống suy ra mức độ.";

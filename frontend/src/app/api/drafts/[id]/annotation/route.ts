@@ -211,7 +211,7 @@ async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: st
     const canonicalVersion = draft.qgroup === "Prev" || draft.qgroup === "O" ? currentVersion(draft.qgroup)! : version;
     if (draft.qgroup === "O") {
       const keys = entities.map((entity) => entity.key).sort().slice(0, 2);
-      if (keys.length !== 2) return slotError("missing_entities", "Lưu đủ bên A và B ở nhóm E trước khi lưu nhóm O.");
+      if (keys.length === 0) return slotError("missing_entities", "Lưu bên liên quan ở nhóm E trước khi lưu nhóm O.");
       canonicalSlots.parties = keys.map((key) => ({ entity: key }));
     }
     if (draft.qgroup === "O" && !canonicalSlots.level) {

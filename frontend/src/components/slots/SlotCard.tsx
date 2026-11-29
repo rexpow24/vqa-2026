@@ -143,7 +143,7 @@ export function SlotCard({ videoId, draft, context, labels, duration, playhead, 
   const scopes = [...new Set(visible.filter((item) => item.scope !== "outer").map((item) => item.scope as number))];
   const twoParties = visible.some((item) => item.kind === "party");
   const needsEntities = visible.some((item) => item.entities !== null) && context.entities.length === 0;
-  const needsOutcomeEntities = qgroup === "O" && context.entities.length < 2;
+  const needsOutcomeEntities = qgroup === "O" && context.entities.length === 0;
   const pair = causePair(context.cause);
   const status = saving ? "Đang lưu…" : !dirty ? "✓ Đã lưu" : savedSlots ? "Có thay đổi chưa lưu" : "";
 
@@ -212,7 +212,7 @@ export function SlotCard({ videoId, draft, context, labels, duration, playhead, 
       {needsEntities && <p className="rounded border border-amber/50 bg-amber/10 px-3 py-2 text-xs text-amber">
         Chưa có bên nào: khai báo và lưu các bên ở nhóm E trước.</p>}
       {needsOutcomeEntities && <p className="rounded border border-amber/50 bg-amber/10 px-3 py-2 text-xs text-amber" role="alert">
-        Lưu đủ bên A và B ở nhóm E trước khi lưu nhóm O.</p>}
+        Lưu bên liên quan ở nhóm E trước khi lưu nhóm O.</p>}
       {qgroup === "Prev" && <p className="rounded border border-accent/50 bg-accent/10 px-3 py-2 text-xs text-foreground/85">
         Hành động phòng tránh được suy ra trực tiếp từ tình huống C; nếu thiếu căn cứ về bên hoặc hành động, hệ thống ghi &quot;không thể xác định&quot;.</p>}
       {savedSlots && draft.codebook_version !== version && <p

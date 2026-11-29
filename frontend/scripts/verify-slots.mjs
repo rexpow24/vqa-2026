@@ -61,8 +61,9 @@ async function makeUser(label, role) {
 
 // Attr has been a slot group since codebook v2 (features/codebook-v2); N is the one text group.
 const SLOT_GROUPS = ["S", "E", "C", "V", "O", "R", "Attr", "Prev"];
-// Every frozen codebook: the seven v1 of P2, codebook v2, E.v2, and V.v3/v4/v5.
-const CODEBOOK_IDS = ["S.v1", "E.v1", "C.v1", "V.v1", "O.v1", "R.v1", "Prev.v1", "S.v2", "C.v2", "V.v2", "V.v3", "V.v4", "V.v5", "V.v6", "Attr.v1", "E.v2"];
+// Every frozen codebook file, including later revisions such as O.v5.
+const CODEBOOK_IDS = fs.readdirSync(path.join(REPO_ROOT, "codebook"))
+  .filter((name) => /^[A-Za-z]+\.v\d+\.json$/.test(name)).map((name) => name.replace(/\.json$/, "")).sort();
 
 /** A1, A4, AC1 (codebook v2): one read-only row per frozen codebook file, equal to the file. */
 async function checkCodebooks(t) {
@@ -188,9 +189,7 @@ async function checkFormatRoute(lead, t) {
 
 const ENTITIES = [
   { key: "A", cells: { type: { option: "type.car" }, dashcam: { option: "dashcam.yes" } } },
-  { key: "B", cells: { type: { option: "type.motorbike" }, vehicle_color: { option: "vehicle_color.red" },
-    clothing_color: { option: "clothing_color.blue_green" }, riders: { option: "riders.one" } } },
-  { key: "C", cells: { type: { option: "type.pedestrian" }, clothing_color: { option: "clothing_color.white" } } },
+  { key: "B", cells: { type: { option: "type.motorbike" }, vehicle_color: { option: "vehicle_color.red" } } },
 ];
 
 async function entityRows(videoId, annotatorId) {
@@ -201,20 +200,20 @@ async function entityRows(videoId, annotatorId) {
 /** A15-A17, A7 (entities): entities are saved only through the RPC; the E row is their snapshot. */
 async function checkEntities(lead, agreed, extra) {
   const saved = await request(base, `/api/videos/${agreed.id}/entities`, lead.cookie, "PUT",
-    { codebook_version: "E.v1", entities: [ENTITIES[2], ENTITIES[0], ENTITIES[1]] });
+    { codebook_version: "E.v6", entities: [ENTITIES[1], ENTITIES[0]] });
   const rows = await entityRows(agreed.id, lead.id);
   const eRow = await stored(agreed.drafts.E, lead.id);
   const sentence = compose("E", { entities: ENTITIES });
-  check("A15", saved.status === 200 && rows.length === 3 && rows.every((row, i) => row.entity_key === ENTITIES[i].key
-      && isDeepStrictEqual(row.cells, ENTITIES[i].cells) && row.codebook_version === "E.v1")
-    && eRow?.verdict === "SLOTS" && eRow.codebook_version === "E.v1" && isDeepStrictEqual(eRow.slots, { entities: ENTITIES })
+  check("A15", saved.status === 200 && rows.length === 2 && rows.every((row, i) => row.entity_key === ENTITIES[i].key
+      && isDeepStrictEqual(row.cells, ENTITIES[i].cells) && row.codebook_version === "E.v6")
+    && eRow?.verdict === "SLOTS" && eRow.codebook_version === "E.v6" && isDeepStrictEqual(eRow.slots, { entities: ENTITIES })
     && eRow.edited_answer === sentence
-    && sentence === "Xe ô tô (có camera hành trình), xe máy màu đỏ do người mặc áo xanh điều khiển, người đi bộ mặc áo trắng.",
-  "PUT entities stores three entities and the E row as their snapshot with the composed sentence",
+    && sentence === "Xe ô tô (có camera hành trình), xe máy màu đỏ.",
+  "PUT entities stores two entities and the E row as their snapshot with the composed sentence",
   { status: saved.status, data: saved.data, rows, eRow, sentence });
 
   const forged = await lead.client.from("qa_annotations").upsert({
-    draft_id: agreed.drafts.E, annotator_id: lead.id, verdict: "SLOTS", codebook_version: "E.v1",
+    draft_id: agreed.drafts.E, annotator_id: lead.id, verdict: "SLOTS", codebook_version: "E.v6",
     slots: { entities: [{ key: "Z", cells: { type: { option: "type.animal" } } }] }, edited_answer: sentence, human_keyframes_s: [],
   }, { onConflict: "draft_id,annotator_id" });
   check("A16", !forged.error && isDeepStrictEqual((await stored(agreed.drafts.E, lead.id)).slots, { entities: ENTITIES }),
@@ -266,16 +265,40 @@ function saveThroughRoute(lead, video, group, slots, extra = {}) {
   });
 }
 
+/** O.v5 accepts the single A that E declares for a one-vehicle K18 event. */
+async function checkSinglePartyOutcome(lead, video) {
+  const oneEntity = [{ key: "A", cells: { type: opt("type.bicycle") } }];
+  const eSaved = await request(base, `/api/videos/${video.id}/entities`, lead.cookie, "PUT", {
+    entities: oneEntity,
+  });
+  const cause = { event_type: opt("event_type.collision"), subject: ent("A"),
+    conflict_type: opt("conflict_type.k18"), action: opt("action.k18.tire_blowout") };
+  const cSaved = await saveThroughRoute(lead, video, "C", cause, { codebook_version: "C.v4" });
+  const outcome = { parties: [ent("A")], level: opt("level.moderate"), signs: { options: ["sign.vehicle_fell"] } };
+  const oSaved = await saveThroughRoute(lead, video, "O", outcome, { codebook_version: "O.v5" });
+  const row = await stored(video.drafts.O, lead.id);
+  check("O.v5-single-party", eSaved.status === 200 && cSaved.status === 200 && oSaved.status === 200
+    && row?.codebook_version === "O.v5" && isDeepStrictEqual(row.slots, outcome)
+    && row.edited_answer === "Xe đạp: xe đổ tại chỗ.",
+  "a one-party E and K18 collision save the read-only O answer for A", {
+    e: eSaved.status, c: cSaved.status, o: oSaved.status, answer: row?.edited_answer,
+    error: oSaved.data?.error,
+  });
+}
+
 /** A10-A12, A18: the database refuses wrong cells; the route answers 422 with a code. */
 async function checkCellRules(lead, video) {
+  const entitiesSaved = await request(base, `/api/videos/${video.id}/entities`, lead.cookie, "PUT",
+    { entities: ENTITIES });
   const routeSaves = [
     ["A12", "C", { event_type: opt("event_type.collision"), subject: ent("B"), conflict_type: opt("conflict_type.unclear") },
       "C with an unclear conflict type and no action saves"],
-    ["A12", "O", { level: opt("level.unclear") }, "O with an unclear level and no sign saves"],
+    ["A12", "O", { parties: [ent("A"), ent("B")], level: opt("level.moderate"), signs: { options: ["sign.vehicle_fell"] } }, "O with derived moderate level and a visible sign saves"],
     ["A18", "C", C_B_TO_A, "C with subject B and object A saves"],
     ["A10", "V", V_B, "a valid V answer saves (baseline for the refusals)"],
     ["A10", "Prev", PREV_B, "a valid Prev answer saves (baseline for the refusals)"],
   ];
+  check("A15", entitiesSaved.status === 200, "seed two valid E entities for the C and O slot validation cases", entitiesSaved);
   for (const [criterion, group, slots, name] of routeSaves) {
     const saved = await saveThroughRoute(lead, video, group, slots);
     const row = await stored(video.drafts[group], lead.id);
@@ -336,12 +359,12 @@ async function revisionCount(draftId, annotatorId) {
 
 /** A19, A20: an entity another group points at cannot be removed or changed; an unused one can. */
 async function checkReferencedEntities(lead, video) {
-  const put = (entities) => request(base, `/api/videos/${video.id}/entities`, lead.cookie, "PUT", { codebook_version: "E.v1", entities });
+  const put = (entities) => request(base, `/api/videos/${video.id}/entities`, lead.cookie, "PUT", { codebook_version: "E.v6", entities });
   const before = { rows: await entityRows(video.id, lead.id), e: await stored(video.drafts.E, lead.id) };
   const recolored = { key: "B", cells: { ...ENTITIES[1].cells, vehicle_color: opt("vehicle_color.black") } };
   for (const [entities, name] of [
-    [[ENTITIES[0], ENTITIES[2]], "removing B"],
-    [[ENTITIES[0], recolored, ENTITIES[2]], "changing the colour of B"],
+    [[ENTITIES[0]], "removing B"],
+    [[ENTITIES[0], recolored], "changing the colour of B"],
   ]) {
     const refused = await put(entities);
     const after = { rows: await entityRows(video.id, lead.id), e: await stored(video.drafts.E, lead.id) };
@@ -1168,6 +1191,8 @@ try {
 
   console.log("Entities:");
   await checkEntities(lead, agreed, extra);
+  console.log("One-party O:");
+  await checkSinglePartyOutcome(lead, extra);
 
   console.log("Cell rules:");
   await checkCellRules(lead, agreed);

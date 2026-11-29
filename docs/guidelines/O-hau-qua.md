@@ -1,7 +1,7 @@
 # Hướng dẫn gán nhãn Nhóm O: hậu quả (Outcome)
 
 - Câu hỏi chuẩn: Hậu quả va chạm và mức độ hư hỏng quan sát được là gì?
-- Tên thực thể A, B, C lấy từ Nhóm E. Các bên được tự điền từ cặp chủ thể và đối tượng của Nhóm C.
+- Tên thực thể lấy từ Nhóm E. Nếu E có A và B, O tự điền cả hai; nếu E chỉ có A (va chạm một xe tự trượt hoặc tự lật, C là K18), O tự điền A.
 - C va chạm: chọn mọi dấu hiệu thấy rõ; mức độ tự suy ra là mức cao nhất trong các dấu hiệu đã chọn. C suýt va chạm: hệ thống tự điền "không va chạm".
 - Không ghi thương tích hay tử vong. Chỉ ghi hậu quả vật lý nhìn thấy.
 - Mức độ tính cho toàn sự kiện: lấy mức cao nhất trong các bên.
