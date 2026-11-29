@@ -22,13 +22,6 @@ const reasonLabel: Record<Reason, string> = {
 };
 const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng" };
 
-function zaloSummary(report: VideoReportRow, answer: string) {
-  return [`STT video: #${report.video?.seq ?? "?"}`, `tên video: ${report.video?.filename ?? "không rõ"}`,
-    `video_id: ${report.video_id}`, `report_id: ${report.id}`, `nhóm: ${report.question_group ?? "-"}`,
-    `ô: ${report.entity_key ? `Bên ${report.entity_key} · ` : report.target_index !== null ? `Bên ${report.target_index + 1} · ` : ""}${report.target_label ?? "-"}`,
-    `đáp án sau phân xử: ${answer}`].join("\n");
-}
-
 export function VideoReports({ initialReports }: { initialReports: VideoReportRow[] }) {
   const [reports, setReports] = useState(initialReports);
   const [filter, setFilter] = useState<Status | "all">("open");
@@ -54,7 +47,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? `Lỗi ${response.status}`);
       setReports((current) => current.map((row) => row.id === report.id ? { ...row, status: "resolved", final_answer: result.final_answer, resolved_at: new Date().toISOString() } : row));
-      setMessage(`Đã chốt đáp án cho video #${report.video?.seq ?? "?"}.`);
+      setMessage(`Đã chốt và cập nhật ô ${report.target_label ?? "được báo cáo"} trong câu trả lời của ${report.annotator?.name || "annotator"} ở video #${report.video?.seq ?? "?"}.`);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Không lưu được kết quả."); }
     finally { setBusy(null); }
   }
@@ -72,14 +65,9 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
     finally { setBusy(null); }
   }
 
-  async function copySummary(report: VideoReportRow) {
-    try { await navigator.clipboard.writeText(zaloSummary(report, report.final_answer ?? "")); setMessage("Đã chép nội dung báo lại cho annotator."); }
-    catch { setError("Không truy cập được clipboard trên trình duyệt này."); }
-  }
-
   return <div className="flex flex-col gap-5">
     <header><h2 className="text-xl font-semibold">Báo cáo và phân xử</h2>
-      <p className="mt-1 text-sm text-muted">Annotator bỏ phiếu trên web. Admin xem các ý kiến, chốt đáp án rồi chép nội dung kết quả để gửi annotator cập nhật.</p></header>
+      <p className="mt-1 text-sm text-muted">Annotator bỏ phiếu trên web. Khi admin chốt, đáp án được cập nhật trực tiếp vào ô đã báo cáo trong câu trả lời của người gửi.</p></header>
     <section aria-label="Thống kê conflict" className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border border-border bg-surface p-4"><p className="text-sm text-muted">Tổng báo cáo conflict</p><p className="mt-1 text-3xl font-semibold">{reports.length}</p></div>
       <div className="rounded-lg border border-amber/40 bg-amber/5 p-4"><p className="text-sm text-amber">Còn dư / chưa chốt</p><p className="mt-1 text-3xl font-semibold">{openCount}</p></div>
@@ -119,7 +107,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
               className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground" placeholder="Nhập đáp án chính thức" />
           </label><button type="button" disabled={busy !== null} onClick={() => void finalize(report)} className="mt-3 rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === report.id ? "Đang chốt…" : "Chốt đáp án"}</button></>
             : report.final_answer && <div className="mt-3 rounded border border-green/30 bg-green/10 p-3"><p className="text-sm"><strong>Đáp án admin:</strong> {report.final_answer}</p>
-              <pre className="mt-2 whitespace-pre-wrap text-xs">{zaloSummary(report, report.final_answer)}</pre><button type="button" onClick={() => void copySummary(report)} className="mt-2 rounded border border-green/40 px-3 py-1.5 text-sm text-green">Chép kết quả gửi annotator</button></div>}
+              <p className="mt-1 text-xs text-green">Ô này đã được cập nhật vào câu trả lời đã lưu của người báo cáo.</p></div>}
         </div>}
         {report.status === "open" && <div className="mt-3 flex flex-wrap gap-2">
           <label className="basis-full text-xs text-muted">Ghi chú xử lý<input value={summaries[report.id] ?? ""} maxLength={500} onChange={(event) => setSummaries((current) => ({ ...current, [report.id]: event.target.value }))}
