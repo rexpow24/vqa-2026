@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { currentVersion, getCodebook } from "@/lib/codebook";
+import { ReportVideoEvidence } from "@/app/admin/reports/report-video-evidence";
 
 export type VideoResultAnnotator = { id: string; name: string; email: string; status: string; answer_format: string; answer_count: number };
 export type VideoResultAnswer = { annotator_id: string; qgroup: string; group_name: string; question: string; draft_answer: string;
@@ -26,7 +27,7 @@ function valueLabel(value: unknown, options: { id: string; label: string }[] = [
   return labels.length ? labels.join(", ") : JSON.stringify(value);
 }
 
-const actionLabel = (event: ReviewEvent) => event.action === "flag" ? "Đánh dấu cần theo dõi"
+const actionLabel = (event: ReviewEvent) => event.action === "flag" ? "Đánh dấu video không đạt"
   : event.action === "unflag" ? "Bỏ đánh dấu" : "Yêu cầu đánh lại";
 const formatDate = (value: string) => new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -51,8 +52,14 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
   const personLabel = labels.find((label) => label.annotator_id === selectedId);
   const personTimeline = timeline.filter((item) => item.annotator_id === selectedId);
   const personEvents = reviewEvents.filter((event) => event.annotator_id === selectedId);
-  const latestFlag = personEvents.filter((event) => event.action === "flag" || event.action === "unflag").at(-1);
+  const personVideoEvents = personEvents.filter((event) => event.video_id === video?.id);
+  const latestFlag = personVideoEvents.filter((event) => event.action === "flag" || event.action === "unflag").at(-1);
   const flagged = latestFlag?.action === "flag";
+  const latestActionByVideo = new Map<string, ReviewEvent>();
+  for (const event of personEvents) {
+    if (event.action === "flag" || event.action === "unflag") latestActionByVideo.set(event.video_id, event);
+  }
+  const flaggedVideoCount = [...latestActionByVideo.values()].filter((event) => event.action === "flag").length;
   const note = notes[selectedId] ?? "";
 
   async function act(action: ReviewEvent["action"]) {
@@ -107,6 +114,7 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
           </label>
         </div>
         {person && <p className="mt-2 text-xs text-muted">{person.email} · Trạng thái lượt gán: {person.status} · Dạng: {person.answer_format}</p>}
+        <ReportVideoEvidence videoId={video.id} seq={video.seq} />
       </section>
 
       {!person ? <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">Chưa có annotator nào lưu kết quả cho video này.</p> : <>
@@ -157,14 +165,14 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
 
         <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-semibold">Theo dõi chất lượng annotator</h3><p className="mt-1 text-xs text-muted">Đánh dấu áp dụng cho hồ sơ annotator và lưu lịch sử thao tác admin.</p></div>
+            <div><h3 className="font-semibold">Đánh giá chất lượng video này</h3><p className="mt-1 text-xs text-muted">Đánh dấu riêng cho cặp video và annotator đang chọn. Số video bị đánh dấu của annotator: <strong>{flaggedVideoCount}</strong>.</p></div>
             <span className={`rounded border px-2 py-1 text-xs font-semibold ${flagged ? "border-red/50 bg-red/10 text-red" : "border-border text-muted"}`}>
-              {flagged ? "Đang được đánh dấu" : "Chưa đánh dấu"}</span>
+              {flagged ? "Video này: không đạt" : "Video này: chưa đánh dấu"}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => void act(flagged ? "unflag" : "flag")}
               className={`rounded border px-3 py-2 text-sm font-medium disabled:opacity-50 ${flagged ? "border-border text-muted" : "border-red/60 bg-red/10 text-red hover:bg-red/20"}`}>
-              {flagged ? "Bỏ đánh dấu annotator" : "Đánh dấu annotator cần theo dõi"}</button>
+              {flagged ? `Bỏ đánh dấu video #${video.seq} không đạt` : `Đánh dấu video #${video.seq} không đạt`}</button>
           </div>
           <label className="flex flex-col gap-1 text-sm">Ghi chú gửi kèm email yêu cầu đánh lại
             <textarea value={note} maxLength={1000} onChange={(event) => setNotes((current) => ({ ...current, [selectedId]: event.target.value }))}
@@ -177,7 +185,7 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
             <span className="text-xs text-muted">Gửi tới {person.email || "email annotator chưa được cấu hình"}.</span></div>
           {message && <p role="status" className="rounded border border-green/40 bg-green/10 p-3 text-sm text-green">{message}</p>}
           {error && <p role="alert" className="rounded border border-red/40 bg-red/10 p-3 text-sm text-red">{error}</p>}
-          {personEvents.length > 0 && <div className="border-t border-border pt-3"><h4 className="text-sm font-semibold">Lịch sử theo dõi</h4>
+          {personEvents.length > 0 && <div className="border-t border-border pt-3"><h4 className="text-sm font-semibold">Lịch sử thao tác với annotator này</h4>
             <ul className="mt-2 flex flex-col gap-2">{[...personEvents].reverse().map((event) => <li key={event.id} className="rounded border border-border bg-background p-2 text-xs">
               <p className="font-medium">{actionLabel(event)}{event.video_seq ? ` · video #${event.video_seq}` : ""}
                 {event.action === "relabel_request" && <span className="ml-2 text-muted">{emailStatusLabel[event.email_status]}</span>}</p>
