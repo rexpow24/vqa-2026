@@ -15,7 +15,7 @@ SOURCE = ROOT / "codebook"
 COPY = ROOT / "frontend" / "src" / "lib" / "codebook"
 GROUPS = ["S", "E", "C", "V", "O", "R", "Prev"]
 # Every frozen codebook file, v1 and later.
-NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json"]
+NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json", "S.v4.json", "O.v3.json", "O.v4.json"]
 
 
 def load(group):
@@ -255,6 +255,21 @@ def test_o_v2_migration_seeds_exact_bytes():
     assert content.group(2) == hashlib.sha256(source).hexdigest()
     assert json.loads(content.group(1)) == json.loads(source.decode("utf-8"))
     assert "where id = 'O.v2'" in text
+
+
+def test_o_v4_defines_vehicle_displacement_severity_and_migration_seeds_exact_bytes():
+    book = json.loads((SOURCE / "O.v4.json").read_text(encoding="utf-8"))
+    signs = {option["id"]: option for option in next(cell for cell in book["cells"] if cell["id"] == "signs")["options"]}
+    assert signs["sign.vehicle_shifted_slightly"]["level"] == "level.moderate"
+    assert signs["sign.vehicle_thrown"]["level"] == "level.severe"
+    assert "nhẹ" in signs["sign.vehicle_shifted_slightly"]["label"]
+    assert "xa khỏi vị trí ban đầu" in signs["sign.vehicle_thrown"]["label"]
+    migration = (ROOT / "supabase" / "migrations" / "20261129120000_o_v4_vehicle_displacement.sql").read_text(encoding="utf-8")
+    content = re.search(r"\$cb\$(.*?)\$cb\$::jsonb,\s*'([0-9a-f]{64})'", migration, re.S)
+    assert content
+    source = (SOURCE / "O.v4.json").read_bytes()
+    assert content.group(2) == hashlib.sha256(source).hexdigest()
+    assert json.loads(content.group(1)) == json.loads(source.decode("utf-8"))
 
 
 def test_e_v5_keeps_the_e_v4_cells_and_takes_at_most_two_parties():

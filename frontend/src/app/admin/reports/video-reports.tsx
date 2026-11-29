@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ReportVideoEvidence } from "./report-video-evidence";
 
 type Reason = "overcut" | "too_difficult" | "entity_color_unclear" | "cause_too_difficult" | "cell_conflict";
-type Status = "open" | "needs_relabel" | "dismissed" | "resolved";
+type Status = "open" | "needs_relabel" | "dismissed" | "resolved" | "excluded";
 type Vote = { id: string; answer: string; created_at: string; annotator: { id: string; name: string | null } | null };
 export type VideoReportRow = {
   id: string; video_id: string; annotator_id: string; reason: Reason; question_group: "S" | "E" | "C" | "R" | "O" | null;
@@ -20,7 +20,7 @@ const reasonLabel: Record<Reason, string> = {
   entity_color_unclear: "Màu xe khó nhìn hoặc không rõ", cause_too_difficult: "Tình huống ở nhóm C quá khó",
   cell_conflict: "Xin phân xử một ô",
 };
-const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng" };
+const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng", excluded: "Đã loại video" };
 
 export function VideoReports({ initialReports }: { initialReports: VideoReportRow[] }) {
   const [reports, setReports] = useState(initialReports);
@@ -65,6 +65,23 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
     finally { setBusy(null); }
   }
 
+  async function excludeVideo(report: VideoReportRow) {
+    const videoLabel = `#${report.video?.seq ?? "?"} ${report.video?.filename ?? ""}`.trim();
+    if (!window.confirm(`Loại ${videoLabel} khỏi tập gán nhãn? Video sẽ biến mất với tất cả annotator, còn dữ liệu và lịch sử báo cáo vẫn được giữ cho admin.`)) return;
+    setBusy(report.id); setError(""); setMessage("");
+    try {
+      const response = await fetch(`/api/admin/video-reports/${report.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "excluded", vote_summary: summaries[report.id] ?? "" }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? `Lỗi ${response.status}`);
+      setReports((current) => current.map((row) => row.video_id === report.video_id && row.status === "open"
+        ? { ...row, status: "excluded", vote_summary: result.vote_summary ?? "Video đã được admin loại khỏi tập gán nhãn.", resolved_at: new Date().toISOString() }
+        : row));
+      setMessage(`Đã loại video ${videoLabel} khỏi tập gán nhãn cho tất cả annotator. Lịch sử vẫn được giữ trong trang admin.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể loại video."); }
+    finally { setBusy(null); }
+  }
+
   return <div className="flex flex-col gap-5">
     <header><h2 className="text-xl font-semibold">Báo cáo và phân xử</h2>
       <p className="mt-1 text-sm text-muted">Annotator bỏ phiếu trên web. Khi admin chốt, đáp án được cập nhật trực tiếp vào ô đã báo cáo trong câu trả lời của người gửi.</p></header>
@@ -74,7 +91,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
       <div className="rounded-lg border border-green/40 bg-green/5 p-4"><p className="text-sm text-green">Đã xử lý / chốt</p><p className="mt-1 text-3xl font-semibold">{resolvedCount}</p></div>
     </section>
     <div className="flex flex-wrap gap-2">
-      {(["open", "resolved", "needs_relabel", "dismissed", "all"] as const).map((value) => <button key={value} type="button" onClick={() => setFilter(value)}
+      {(["open", "resolved", "needs_relabel", "dismissed", "excluded", "all"] as const).map((value) => <button key={value} type="button" onClick={() => setFilter(value)}
         className={`rounded border px-3 py-1.5 text-sm ${filter === value ? "border-accent bg-accent/15 text-foreground" : "border-border text-muted hover:text-foreground"}`}>
         {value === "all" ? "Tất cả" : statusLabel[value]} <span className="ml-1 text-xs">{value === "all" ? reports.length : reports.filter((row) => row.status === value).length}</span>
       </button>)}
@@ -114,6 +131,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
             className="mt-1 block w-full max-w-xl rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground" /></label>
           {report.reason !== "cell_conflict" && <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "needs_relabel")} className="rounded bg-accent px-3 py-1.5 text-sm text-white">Cần gán nhãn lại</button>}
           <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-amber/70 bg-amber/10 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/20">Đóng báo cáo nhầm</button>
+          {(report.reason === "overcut" || report.reason === "too_difficult") && <button type="button" disabled={busy !== null} onClick={() => void excludeVideo(report)} className="rounded border border-red/60 bg-red/10 px-3 py-1.5 text-sm font-semibold text-red hover:bg-red/20">{busy === report.id ? "Đang loại video…" : "Loại video khỏi tập gán nhãn"}</button>}
         </div>}
         {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
         {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}

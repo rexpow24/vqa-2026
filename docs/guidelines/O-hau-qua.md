@@ -26,8 +26,8 @@ Suýt va chạm chỉ dùng khi không có thiệt hại; bên né ngã, trượ
 | Mức độ | Dấu hiệu nhìn thấy rõ |
 | --- | --- |
 | Va chạm nhẹ | có chạm nhưng các bên vẫn giữ thăng bằng |
-| Va chạm vừa | xe đổ tại chỗ · người ngã tại chỗ · xoay ngang mất lái · có hư hỏng nhìn thấy được ở thân xe (ô tô) |
-| Va chạm mạnh | bị lật · người bị hất văng khỏi xe · xe bị hất khỏi quỹ đạo · biến dạng nghiêm trọng, cấu trúc xe bị phá vỡ rõ rệt |
+| Va chạm vừa | xe đổ tại chỗ · người ngã tại chỗ · xoay ngang mất lái · xe lệch khỏi quỹ đạo hoặc xê dịch nhẹ · có hư hỏng nhìn thấy được ở thân xe (ô tô) |
+| Va chạm mạnh | bị lật · người bị hất văng khỏi xe · xe bị đẩy hoặc kéo đi xa khỏi vị trí ban đầu · biến dạng nghiêm trọng, cấu trúc xe bị phá vỡ rõ rệt |
 
 Thấy dấu hiệu của nhiều mức thì chọn hết; mức độ là mức cao nhất trong các dấu hiệu đã chọn, annotator không chọn mức độ.
 Chỉ chọn dấu hiệu khi thấy rõ trong video.
@@ -44,7 +44,8 @@ Hậu quả bị cắt hoặc bị che: chọn những gì thấy rõ, không đ
 | có hư hỏng nhìn thấy được ở thân xe (ô tô) | Thân ô tô có hư hỏng nhìn thấy được. |
 | bị lật | Xe lật nghiêng hoặc lật ngửa. |
 | người bị hất văng khỏi xe | Người tách khỏi xe: bay lên, lên nắp ca-pô, lăn hoặc trượt ra khỏi chỗ xe đổ. |
-| xe bị hất khỏi quỹ đạo | Cả xe bị đẩy hoặc văng ra xa khỏi điểm va chạm. |
+| xe lệch khỏi quỹ đạo hoặc xê dịch nhẹ sau va chạm | Xe bị lệch khỏi hướng đi hoặc dịch chuyển nhẹ so với vị trí trước va chạm. |
+| xe bị đẩy hoặc kéo đi xa khỏi vị trí ban đầu | Cả xe bị đẩy hoặc kéo đi một khoảng cách rõ rệt so với vị trí trước va chạm. |
 | biến dạng nghiêm trọng, cấu trúc xe bị phá vỡ rõ rệt | Thân hoặc khung xe bị bẹp. Trầy xước, vỡ đèn, vỡ gương hoặc móp nhỏ không tính. |
 
 ## Cơ sở
