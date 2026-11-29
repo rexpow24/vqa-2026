@@ -15,7 +15,7 @@ SOURCE = ROOT / "codebook"
 COPY = ROOT / "frontend" / "src" / "lib" / "codebook"
 GROUPS = ["S", "E", "C", "V", "O", "R", "Prev"]
 # Every frozen codebook file, v1 and later.
-NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json", "S.v4.json", "O.v3.json", "O.v4.json", "O.v5.json"]
+NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json", "S.v4.json", "O.v3.json", "O.v4.json", "O.v5.json", "C.v5.json"]
 
 
 def load(group):
@@ -341,3 +341,22 @@ def test_e_v6_has_no_other_type_but_older_books_keep_it():
     assert all("khác" not in t["case"].replace("khách", "") for t in e6["templates"])
     e4 = json.loads((SOURCE / "E.v4.json").read_text(encoding="utf-8"))
     assert "type.other" in [o["id"] for o in next(c for c in e4["cells"] if c["id"] == "type")["options"]]
+
+
+def test_c_v5_adds_the_k07_motorbike_action_without_changing_older_codebooks():
+    c4 = json.loads((SOURCE / "C.v4.json").read_text(encoding="utf-8"))
+    c5 = json.loads((SOURCE / "C.v5.json").read_text(encoding="utf-8"))
+    c4_action = next(cell for cell in c4["cells"] if cell["id"] == "action")
+    c5_action = next(cell for cell in c5["cells"] if cell["id"] == "action")
+    added = [option for option in c5_action["options"] if option not in c4_action["options"]]
+    assert added == [{
+        "id": "action.k07.motorbike_fell_person_stepped_down",
+        "label": "đổ, người bước xuống xe",
+        "parent": "conflict_type.k07",
+    }]
+    migration = (ROOT / "supabase" / "migrations" / "20261129160000_c_v5_k07_motorbike_action.sql").read_text(encoding="utf-8")
+    seeded = re.search(r"values \('C.v5', 'C', 5, \$cb\$(.*?)\$cb\$::jsonb, '([0-9a-f]{64})'", migration, re.S)
+    assert seeded
+    assert json.loads(seeded.group(1)) == c5
+    assert seeded.group(2) == hashlib.sha256((SOURCE / "C.v5.json").read_bytes()).hexdigest()
+    assert "p_annotation_codebook_version text" in migration

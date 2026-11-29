@@ -100,6 +100,13 @@ test("C names the parties by their E name and fills the collision pattern", () =
   "Xe máy màu đỏ chuyển sang làn bên trái, đi vào đường đi của xe ô tô (có camera hành trình), dẫn đến va chạm.");
 });
 
+test("C.v5 composes the new K07 motorbike action without repeating the vehicle name", () => {
+  assert.equal(compose("C", { event_type: o("event_type.collision"), subject: e("B"), object: e("A"),
+    conflict_type: o("conflict_type.k07"), action: o("action.k07.motorbike_fell_person_stepped_down") },
+  { entities: ENTITIES, version: "C.v5" }),
+  "Xe máy màu đỏ đổ, người bước xuống xe, đi vào đường đi của xe ô tô (có camera hành trình), dẫn đến va chạm.");
+});
+
 test("C.v1 near miss names who evaded, how, and the result", () => {
   assert.equal(compose("C", { event_type: o("event_type.near_miss"), subject: e("C"), object: e("A"),
     conflict_type: o("conflict_type.k15"), action: o("action.k15.left_to_right"),

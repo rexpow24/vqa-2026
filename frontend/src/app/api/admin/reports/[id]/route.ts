@@ -36,7 +36,10 @@ export async function PATCH(request: Request, context: Context) {
   const { data: annotation, error: annotationError } = await privileged.from("qa_annotations")
     .select("slots,codebook_version").eq("draft_id", draft.id).eq("annotator_id", report.annotator_id).maybeSingle();
   if (annotationError || !annotation) return Response.json({ error: annotationError?.message ?? "Annotator chưa có câu trả lời đã lưu cho nhóm này." }, { status: 422 });
-  const answerBook = getCodebook(annotation.codebook_version ?? version ?? "");
+  // A C decision can use an option added after the reporter's annotation was saved.
+  // Promote that annotation to the current additive codebook when applying the admin decision.
+  const answerVersion = report.question_group === "C" ? version : annotation.codebook_version ?? version;
+  const answerBook = getCodebook(answerVersion ?? "");
   const cell = answerBook?.cells.find((item) => item.id === report.target_cell);
   if (!cell) return Response.json({ error: "Không tìm thấy ô trong codebook của câu trả lời đã lưu." }, { status: 422 });
   let cellValue: Record<string, unknown>;
@@ -120,7 +123,7 @@ export async function PATCH(request: Request, context: Context) {
   try {
     editedAnswer = report.question_group === "E"
       ? compose("E", { entities }, { version: annotation.codebook_version })
-      : compose(report.question_group, slots, { version: annotation.codebook_version, entities, cause });
+      : compose(report.question_group, slots, { version: answerVersion, entities, cause });
   } catch (causeError) {
     if (causeError instanceof ComposeError) return Response.json({ error: causeError.message }, { status: 422 });
     throw causeError;
@@ -129,6 +132,7 @@ export async function PATCH(request: Request, context: Context) {
   const { data, error } = await supabase.rpc("admin_finalize_cell_report", {
     p_report_id: id, p_answer: answer, p_value: cellValue, p_edited_answer: editedAnswer,
     p_annotation_slots: report.question_group === "E" ? null : slots,
+    p_annotation_codebook_version: report.question_group === "E" ? null : answerVersion,
   });
   if (error) return Response.json({ error: error.message }, { status: error.message.includes("already finalized") ? 409 : 422 });
   return Response.json(data);
