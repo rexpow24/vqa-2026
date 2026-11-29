@@ -45,16 +45,17 @@ test("S shows its five current cells and builds a flat payload that composes", (
 
 test("current rule codebooks retain C object and drop unclear C event", () => {
   assert.deepEqual([currentVersion("S"), currentVersion("E"), currentVersion("C"), currentVersion("V")],
-    ["S.v4", "E.v6", "C.v5", "V.v9"]);
+    ["S.v4", "E.v6", "C.v6", "V.v9"]);
   const scene = getCodebook("S.v4")!;
   assert.ok(scene.cells.find((cell) => cell.id === "weather")!.options!.some((option) => option.label === "tạnh ráo"));
-  const cause = getCodebook("C.v5")!;
+  const cause = getCodebook("C.v6")!;
   assert.ok(cause.cells.find((cell) => cell.id === "event_type")!.options!.every((option) => option.id !== "event_type.unclear"));
   assert.ok(cause.cells.some((cell) => cell.id === "object"));
   assert.equal(cause.cells.find((cell) => cell.id === "conflict_type")!.options!.find((option) => option.id === "conflict_type.k14")!.label,
     "Băng ngang đường giữa đoạn, không ở giao lộ");
   assert.ok(cause.cells.find((cell) => cell.id === "action")!.options!.some((option) =>
-    option.id === "action.k07.motorbike_fell_person_stepped_down" && option.parent === "conflict_type.k07"));
+    option.id === "action.k07.motorbike_fell_person_stepped_down" && option.parent === "conflict_type.k07"
+      && option.label === "người trên xe bước xuống"));
 });
 
 test("V is absent from new work and Prev.v4 is inferred from C", () => {

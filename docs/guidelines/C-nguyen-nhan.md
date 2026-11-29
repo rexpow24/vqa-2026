@@ -66,7 +66,7 @@ Ví dụ thật từ nhóm agreement (mô tả lấy từ câu trả lời của
 | K04 | Cùng chiều, bên cạnh | Chuyển làn, nhập làn | đi vào đường đi của | chuyển sang làn bên trái · chuyển sang làn bên phải |
 | K05 | Cùng chiều, bên cạnh | Vượt, len giữa các xe | tiến sát bên hông | vượt bên trái · vượt bên phải · len giữa |
 | K06 | Cùng chiều, bên cạnh | Rẽ cắt qua xe đi cùng chiều bên cạnh | cắt ngang phía trước | rẽ trái · rẽ phải |
-| K07 | Cùng chiều, bên cạnh | Xe đỗ ven đường, mở cửa, ra khỏi chỗ đỗ | đi vào đường đi của | mở cửa xe · ra khỏi chỗ đỗ · đổ, người bước xuống xe |
+| K07 | Cùng chiều, bên cạnh | Xe đỗ ven đường, mở cửa, ra khỏi chỗ đỗ | đi vào đường đi của | mở cửa xe · ra khỏi chỗ đỗ · người trên xe bước xuống |
 | K08 | Ngược chiều | Lấn sang phần đường ngược chiều | đi đối đầu với | lấn khi vượt · lấn khi vào cua · lấn khi đi thẳng |
 | K09 | Ngược chiều | Đi ngược chiều trên làn của người khác | đi đối đầu với | đi thẳng ngược chiều |
 | K10 | Ngược chiều | Rẽ trái hoặc quay đầu cắt đầu xe ngược chiều | cắt ngang phía trước | rẽ trái · quay đầu |

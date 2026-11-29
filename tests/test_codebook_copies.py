@@ -15,7 +15,7 @@ SOURCE = ROOT / "codebook"
 COPY = ROOT / "frontend" / "src" / "lib" / "codebook"
 GROUPS = ["S", "E", "C", "V", "O", "R", "Prev"]
 # Every frozen codebook file, v1 and later.
-NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json", "S.v4.json", "O.v3.json", "O.v4.json", "O.v5.json", "C.v5.json"]
+NAMES = [f"{g}.v1.json" for g in GROUPS] + ["S.v2.json", "C.v2.json", "V.v2.json", "V.v3.json", "V.v4.json", "V.v5.json", "V.v6.json", "Attr.v1.json", "E.v2.json", "C.v3.json", "E.v3.json", "R.v2.json", "Prev.v2.json", "V.v7.json", "V.v8.json", "Prev.v3.json", "S.v3.json", "E.v4.json", "C.v4.json", "V.v9.json", "Prev.v4.json", "O.v2.json", "E.v5.json", "E.v6.json", "S.v4.json", "O.v3.json", "O.v4.json", "O.v5.json", "C.v5.json", "C.v6.json"]
 
 
 def load(group):
@@ -360,3 +360,19 @@ def test_c_v5_adds_the_k07_motorbike_action_without_changing_older_codebooks():
     assert json.loads(seeded.group(1)) == c5
     assert seeded.group(2) == hashlib.sha256((SOURCE / "C.v5.json").read_bytes()).hexdigest()
     assert "p_annotation_codebook_version text" in migration
+
+
+def test_c_v6_uses_the_requested_k07_action_label_and_keeps_k07_unchanged():
+    c5 = json.loads((SOURCE / "C.v5.json").read_text(encoding="utf-8"))
+    c6 = json.loads((SOURCE / "C.v6.json").read_text(encoding="utf-8"))
+    assert next(cell for cell in c6["cells"] if cell["id"] == "conflict_type") == next(
+        cell for cell in c5["cells"] if cell["id"] == "conflict_type")
+    action = next(cell for cell in c6["cells"] if cell["id"] == "action")
+    option = next(option for option in action["options"] if option["id"] == "action.k07.motorbike_fell_person_stepped_down")
+    assert option == {"id": "action.k07.motorbike_fell_person_stepped_down", "label": "người trên xe bước xuống",
+                      "parent": "conflict_type.k07"}
+    assert all(option["label"] != "đổ, người bước xuống xe" for option in action["options"])
+    migration = (ROOT / "supabase" / "migrations" / "20261129170000_c_v6_k07_motorbike_action_label.sql").read_text(encoding="utf-8")
+    seeded = re.search(r"values \('C.v6', 'C', 6, \$cb\$(.*?)\$cb\$::jsonb, '([0-9a-f]{64})'", migration, re.S)
+    assert seeded and json.loads(seeded.group(1)) == c6
+    assert seeded.group(2) == hashlib.sha256((SOURCE / "C.v6.json").read_bytes()).hexdigest()
