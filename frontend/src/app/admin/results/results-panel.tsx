@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { currentVersion, getCodebook } from "@/lib/codebook";
-import { ReportVideoEvidence } from "@/app/admin/reports/report-video-evidence";
 
 export type VideoResultAnnotator = { id: string; name: string; email: string; status: string; answer_format: string; answer_count: number };
 export type VideoResultAnswer = { annotator_id: string; qgroup: string; group_name: string; question: string; draft_answer: string;
@@ -40,7 +39,10 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
   searchedSeq?: number; video?: Video; annotators?: VideoResultAnnotator[]; answers?: VideoResultAnswer[]; entities?: VideoResultEntity[];
   labels?: Label[]; timeline?: TimelineItem[]; events?: ReviewEvent[];
 }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [selectedId, setSelectedId] = useState(annotators[0]?.id ?? "");
+  const [step, setStep] = useState(0.25);
+  const [playhead, setPlayhead] = useState(0);
   const [reviewEvents, setReviewEvents] = useState(events);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -61,6 +63,40 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
   }
   const flaggedVideoCount = [...latestActionByVideo.values()].filter((event) => event.action === "flag").length;
   const note = notes[selectedId] ?? "";
+
+  const stepVideo = useCallback((direction: -1 | 1) => {
+    const element = videoRef.current;
+    if (!element) return;
+    element.pause();
+    const duration = Number.isFinite(element.duration) ? element.duration : Number(video?.duration_s ?? 0);
+    const next = Math.max(0, Math.min(duration, element.currentTime + direction * step));
+    element.currentTime = next;
+    setPlayhead(next);
+  }, [step, video?.duration_s]);
+
+  const togglePlay = useCallback(() => {
+    const element = videoRef.current;
+    if (!element) return;
+    if (element.paused) void element.play().catch(() => setError("Không thể phát video."));
+    else element.pause();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, button, [contenteditable]")) return;
+      if (!videoRef.current) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        if (!event.repeat) togglePlay();
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        stepVideo(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stepVideo, togglePlay]);
 
   async function act(action: ReviewEvent["action"]) {
     if (!video || !person) return;
@@ -101,10 +137,33 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
     </form>
     {searchedSeq && !video && <p role="status" className="rounded border border-amber/40 bg-amber/5 p-3 text-sm text-amber">Không tìm thấy video STT #{searchedSeq}.</p>}
     {video && <>
-      <section className="rounded-md border border-border bg-surface p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><p className="text-xs text-muted">Video</p><p className="mt-1 font-semibold">#{video.seq} · {video.filename}</p>
-            <p className="mt-1 break-all text-xs text-muted">Video ID: {video.id} · {Number(video.duration_s).toFixed(2)} giây</p></div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(28rem,1fr)] xl:grid-cols-[minmax(0,calc(60vh*16/9))_minmax(28rem,1fr)]">
+      <div className="flex flex-col gap-4 lg:sticky lg:top-4">
+        <section className="rounded-md border border-border bg-surface p-4">
+          <p className="text-xs text-muted">Video</p><p className="mt-1 font-semibold">#{video.seq} · {video.filename}</p>
+          <p className="mt-1 break-all text-xs text-muted">Video ID: {video.id} · {Number(video.duration_s).toFixed(2)} giây</p>
+        </section>
+        <video ref={videoRef} src={`/api/videos/${video.id}/stream`} controls playsInline preload="metadata"
+          onTimeUpdate={(event) => setPlayhead(event.currentTarget.currentTime)}
+          onError={() => setError("Không thể tải hoặc giải mã video.")}
+          className="max-h-[60vh] w-full rounded-md border border-border bg-black object-contain" />
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" onClick={() => stepVideo(-1)} className="rounded border border-border px-3 py-1.5 tabular-nums">-{step.toFixed(2)}s</button>
+          <button type="button" onClick={togglePlay} className="rounded border border-border px-3 py-1.5">Play / Pause</button>
+          <button type="button" onClick={() => stepVideo(1)} className="rounded border border-border px-3 py-1.5 tabular-nums">+{step.toFixed(2)}s</button>
+          <label className="ml-auto flex items-center gap-2 text-xs text-muted">Step
+            <select value={step} onChange={(event) => setStep(Number(event.target.value))} className="rounded border border-border bg-background px-2 py-1.5">
+              {[0.25, 0.2].map((value) => <option key={value} value={value}>{value.toFixed(2)}s</option>)}
+            </select>
+          </label>
+          <span className="w-full text-xs text-muted">Space: play/pause · ← / →: tua từng bước</span>
+        </div>
+        <div className="rounded-md border border-border bg-surface p-3 text-xs text-muted">
+          <div className="flex justify-between"><span>Vị trí hiện tại</span><span className="tabular-nums text-foreground">{playhead.toFixed(2)}s</span></div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">
+        <section className="rounded-md border border-border bg-surface p-4">
           <label className="flex flex-col gap-1 text-sm">Annotator
             <select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setError(""); setMessage(""); }}
               disabled={!annotators.length} className="rounded border border-border bg-background px-3 py-2">
@@ -112,11 +171,8 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
               {annotators.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.answer_count} mục đã lưu</option>)}
             </select>
           </label>
-        </div>
-        {person && <p className="mt-2 text-xs text-muted">{person.email} · Trạng thái lượt gán: {person.status} · Dạng: {person.answer_format}</p>}
-        <ReportVideoEvidence videoId={video.id} seq={video.seq} />
-      </section>
-
+          {person && <p className="mt-2 text-xs text-muted">{person.email} · Trạng thái lượt gán: {person.status} · Dạng: {person.answer_format}</p>}
+        </section>
       {!person ? <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">Chưa có annotator nào lưu kết quả cho video này.</p> : <>
         <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
           <div><h3 className="font-semibold">Kết quả của {person.name}</h3><p className="mt-1 text-xs text-muted">Chỉ hiển thị annotator đã có dữ liệu đã lưu cho video này.</p></div>
@@ -194,6 +250,8 @@ export function AdminVideoResults({ searchedSeq, video, annotators = [], answers
             </li>)}</ul></div>}
         </section>
       </>}
+      </div>
+      </div>
     </>}
   </div>;
 }
