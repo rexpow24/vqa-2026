@@ -6,6 +6,7 @@ import { ReportVideoEvidence } from "./report-video-evidence";
 
 type Reason = "overcut" | "too_difficult" | "entity_color_unclear" | "cause_too_difficult" | "cell_conflict";
 type Status = "open" | "needs_relabel" | "dismissed" | "resolved" | "excluded";
+type ReportType = "all" | "video" | "cell";
 type Vote = { id: string; answer: string; created_at: string; annotator: { id: string; name: string | null } | null };
 export type VideoReportRow = {
   id: string; video_id: string; annotator_id: string; reason: Reason; question_group: "S" | "E" | "C" | "R" | "O" | null;
@@ -21,11 +22,16 @@ const reasonLabel: Record<Reason, string> = {
   cell_conflict: "Xin phân xử một ô",
 };
 const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng", excluded: "Đã loại video" };
+const cellFilterValue = (report: VideoReportRow) => `${report.question_group ?? ""}::${report.target_cell || report.target_label || ""}`;
 
 export function VideoReports({ initialReports }: { initialReports: VideoReportRow[] }) {
   const [reports, setReports] = useState(initialReports);
   const [filter, setFilter] = useState<Status | "all">("open");
+  const [reportType, setReportType] = useState<ReportType>("all");
   const [annotatorFilter, setAnnotatorFilter] = useState("all");
+  const [videoFilter, setVideoFilter] = useState("all");
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [cellFilter, setCellFilter] = useState("all");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -37,8 +43,24 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
     id: report.annotator_id,
     label: report.annotator?.name || report.annotator?.email || report.annotator_id,
   }])).values()].sort((a, b) => a.label.localeCompare(b.label, "vi"));
-  const visible = reports.filter((report) => (filter === "all" || report.status === filter)
-    && (annotatorFilter === "all" || report.annotator_id === annotatorFilter));
+  const videos = [...new Map(reports.filter((report) => report.video).map((report) => [report.video_id, report.video!])).values()]
+    .sort((a, b) => a.seq - b.seq);
+  const groups = [...new Set(reports.filter((report) => report.reason === "cell_conflict" && report.question_group)
+    .map((report) => report.question_group!))].sort();
+  const cells = [...new Map(reports.filter((report) => report.reason === "cell_conflict"
+    && (groupFilter === "all" || report.question_group === groupFilter)
+    && (report.target_cell || report.target_label)).map((report) => [cellFilterValue(report), {
+      id: cellFilterValue(report), label: `Nhóm ${report.question_group} · ${report.target_label || report.target_cell}`,
+    }])).values()].sort((a, b) => a.label.localeCompare(b.label, "vi"));
+  const visible = reports.filter((report) => {
+    const isCellReport = report.reason === "cell_conflict";
+    return (filter === "all" || report.status === filter)
+      && (reportType === "all" || (reportType === "cell") === isCellReport)
+      && (annotatorFilter === "all" || report.annotator_id === annotatorFilter)
+      && (videoFilter === "all" || report.video_id === videoFilter)
+      && (groupFilter === "all" || report.question_group === groupFilter)
+      && (cellFilter === "all" || cellFilterValue(report) === cellFilter);
+  });
   function tally(report: VideoReportRow) {
     const counts = new Map<string, number>();
     for (const vote of report.votes) counts.set(vote.answer, (counts.get(vote.answer) ?? 0) + 1);
@@ -90,34 +112,85 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
 
   return <div className="flex flex-col gap-5">
     <header><h2 className="text-xl font-semibold">Báo cáo và phân xử</h2>
-      <p className="mt-1 text-sm text-muted">Annotator bỏ phiếu trên web. Khi admin chốt, đáp án được cập nhật trực tiếp vào ô đã báo cáo trong câu trả lời của người gửi.</p></header>
+      <p className="mt-1 max-w-3xl text-sm text-muted">Báo cáo video là vấn đề ảnh hưởng toàn bộ video. Báo cáo theo ô chỉ cần phân xử một nhóm hoặc một trường cụ thể.</p></header>
     <section aria-label="Thống kê conflict" className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border border-border bg-surface p-4"><p className="text-sm text-muted">Tổng báo cáo conflict</p><p className="mt-1 text-3xl font-semibold">{reports.length}</p></div>
       <div className="rounded-lg border border-amber/40 bg-amber/5 p-4"><p className="text-sm text-amber">Còn dư / chưa chốt</p><p className="mt-1 text-3xl font-semibold">{openCount}</p></div>
       <div className="rounded-lg border border-green/40 bg-green/5 p-4"><p className="text-sm text-green">Đã xử lý / chốt</p><p className="mt-1 text-3xl font-semibold">{resolvedCount}</p></div>
     </section>
-    <div className="flex flex-wrap gap-2">
+    <section aria-label="Lọc theo loại báo cáo" className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="text-sm font-semibold">Loại báo cáo</h3>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {([
+          ["all", "Tất cả", reports.length],
+          ["video", "Theo video", reports.filter((report) => report.reason !== "cell_conflict").length],
+          ["cell", "Theo nhóm / ô", reports.filter((report) => report.reason === "cell_conflict").length],
+        ] as const).map(([value, label, count]) => <button key={value} type="button"
+          onClick={() => { setReportType(value); if (value === "video") { setGroupFilter("all"); setCellFilter("all"); } }}
+          aria-pressed={reportType === value}
+          className={`rounded-md border px-4 py-3 text-left transition-colors ${reportType === value
+            ? value === "video" ? "border-amber/60 bg-amber/10 text-amber" : value === "cell" ? "border-accent/60 bg-accent/10 text-accent" : "border-accent bg-accent/10 text-foreground"
+            : "border-border bg-background text-muted hover:text-foreground"}`}>
+          <span className="block text-sm font-semibold">{label}</span><span className="mt-1 block text-xs opacity-80">{count} báo cáo</span>
+        </button>)}
+      </div>
+    </section>
+    <section aria-label="Lọc báo cáo" className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="text-sm font-semibold">Bộ lọc</h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1.5 text-xs text-muted">Annotator
+          <select value={annotatorFilter} onChange={(event) => setAnnotatorFilter(event.target.value)}
+            className="rounded border border-border bg-background px-3 py-2 text-sm text-foreground">
+            <option value="all">Tất cả annotator</option>
+            {annotators.map((annotator) => <option key={annotator.id} value={annotator.id}>{annotator.label}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5 text-xs text-muted">Video
+          <select value={videoFilter} onChange={(event) => setVideoFilter(event.target.value)}
+            className="rounded border border-border bg-background px-3 py-2 text-sm text-foreground">
+            <option value="all">Tất cả video</option>
+            {videos.map((video) => <option key={video.id} value={video.id}>#{video.seq} · {video.filename}</option>)}
+          </select>
+        </label>
+        {reportType !== "video" && <>
+          <label className="flex flex-col gap-1.5 text-xs text-muted">Nhóm
+            <select value={groupFilter} onChange={(event) => { setGroupFilter(event.target.value); setCellFilter("all"); }}
+              className="rounded border border-border bg-background px-3 py-2 text-sm text-foreground">
+              <option value="all">Tất cả nhóm</option>
+              {groups.map((group) => <option key={group} value={group}>Nhóm {group}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted">Ô cần xử lý
+            <select value={cellFilter} onChange={(event) => setCellFilter(event.target.value)}
+              className="rounded border border-border bg-background px-3 py-2 text-sm text-foreground">
+              <option value="all">Tất cả ô</option>
+              {cells.map((cell) => <option key={cell.id} value={cell.id}>{cell.label}</option>)}
+            </select>
+          </label>
+        </>}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="text-xs text-muted">Đang hiển thị {visible.length} / {reports.length} báo cáo</span>
+        {(annotatorFilter !== "all" || videoFilter !== "all" || groupFilter !== "all" || cellFilter !== "all") && <button type="button"
+          onClick={() => { setAnnotatorFilter("all"); setVideoFilter("all"); setGroupFilter("all"); setCellFilter("all"); }}
+          className="rounded border border-border px-3 py-1.5 text-xs text-muted hover:text-foreground">Xóa bộ lọc</button>}
+      </div>
+    </section>
+    <div>
+      <h3 className="mb-2 text-sm font-semibold">Trạng thái</h3>
+      <div className="flex flex-wrap gap-2">
       {(["open", "resolved", "needs_relabel", "dismissed", "excluded", "all"] as const).map((value) => <button key={value} type="button" onClick={() => setFilter(value)}
         className={`rounded border px-3 py-1.5 text-sm ${filter === value ? "border-accent bg-accent/15 text-foreground" : "border-border text-muted hover:text-foreground"}`}>
         {value === "all" ? "Tất cả" : statusLabel[value]} <span className="ml-1 text-xs">{value === "all" ? reports.length : reports.filter((row) => row.status === value).length}</span>
       </button>)}
+      </div>
     </div>
-    <label className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted">Lọc theo annotator</span>
-      <select value={annotatorFilter} onChange={(event) => setAnnotatorFilter(event.target.value)}
-        className="min-w-56 rounded border border-border bg-background px-3 py-2 text-foreground">
-        <option value="all">Tất cả annotator</option>
-        {annotators.map((annotator) => <option key={annotator.id} value={annotator.id}>{annotator.label}</option>)}
-      </select>
-      {annotatorFilter !== "all" && <button type="button" onClick={() => setAnnotatorFilter("all")}
-        className="rounded border border-border px-3 py-2 text-muted hover:text-foreground">Xóa lọc</button>}
-      <span className="text-xs text-muted">Hiển thị {visible.length} / {reports.length} báo cáo</span>
-    </label>
     {message && <p role="status" className="rounded border border-green/40 bg-green/10 p-3 text-sm text-green">{message}</p>}
     {error && <p role="alert" className="rounded border border-red/40 bg-red/10 p-3 text-sm text-red">{error}</p>}
-    {visible.length === 0 ? <p className="rounded-md border border-border bg-surface p-5 text-sm text-muted">Không có conflict trong mục này.</p>
-      : <div className="flex flex-col gap-3">{visible.map((report) => <article key={report.id} className="rounded-md border border-border bg-surface p-4">
+    {visible.length === 0 ? <p className="rounded-md border border-border bg-surface p-5 text-sm text-muted">Không có báo cáo phù hợp với bộ lọc hiện tại.</p>
+      : <div className="flex flex-col gap-3">{visible.map((report) => <article key={report.id} className={`rounded-md border border-border border-l-4 bg-surface p-4 ${report.reason === "cell_conflict" ? "border-l-accent" : "border-l-amber"}`}>
         <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0">
+          <p className={`mb-1 inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${report.reason === "cell_conflict" ? "bg-accent/10 text-accent" : "bg-amber/10 text-amber"}`}>{report.reason === "cell_conflict" ? "Báo cáo theo nhóm / ô" : "Báo cáo toàn video"}</p>
           <h3 className="font-semibold">{report.video ? <><span className="text-accent">#{report.video.seq}</span> {report.video.filename}</> : "Video không còn tồn tại"}</h3>
           <p className="mt-1 text-sm text-amber">{reasonLabel[report.reason]}{report.question_group ? ` · Nhóm ${report.question_group}` : ""}</p>
           {report.target_label && <p className="mt-1 text-sm">{report.reason === "cell_conflict" && report.entity_key ? `Bên ${report.entity_key} · ` : report.reason === "cell_conflict" && report.target_index !== null ? `Bên ${report.target_index + 1} · ` : ""}{report.target_label}</p>}
