@@ -29,6 +29,7 @@ export function PlatformNav({ profile }: { profile: Profile | null }) {
       ["/admin", "Dashboard", pathname === "/admin"],
       ["/admin/users", "Người dùng", pathname.startsWith("/admin/users")],
       ["/admin/videos", "Video", pathname.startsWith("/admin/videos")],
+      ["/admin/results", "Kết quả", pathname.startsWith("/admin/results")],
       ["/admin/assignments", "Phân công", pathname.startsWith("/admin/assignments")],
       ["/admin/reports", "Báo cáo", pathname.startsWith("/admin/reports")],
     ] as [string, string, boolean][] : []),

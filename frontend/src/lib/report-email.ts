@@ -17,6 +17,53 @@ type ReportForEmail = {
 
 type Reporter = { name: string; email: string };
 
+export async function sendAnnotatorRelabelEmail(input: {
+  eventId: string; videoSeq: number; filename: string; videoId: string; note: string;
+}, annotator: Reporter): Promise<"sent" | "unconfigured"> {
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const appPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendFrom = process.env.REPORT_EMAIL_FROM?.trim();
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vqa-vn-traffic-labeling.vercel.app";
+  const subject = `[VQA Traffic] Yêu cầu đánh lại video #${input.videoSeq}`;
+  const text = [
+    `Chào ${annotator.name},`,
+    "",
+    `Admin đề nghị bạn kiểm tra và đánh lại video #${input.videoSeq}: ${input.filename}.`,
+    `Ghi chú: ${input.note}`,
+    "",
+    `Mở video để đánh lại: ${origin}/annotate/${input.videoId}`,
+    `Mã video: ${input.videoId}`,
+    `Mã yêu cầu: ${input.eventId}`,
+  ].join("\n");
+
+  // Gmail is preferred for delivery to annotators because the Resend test sender
+  // (onboarding@resend.dev) can only deliver to the account owner.
+  if (gmailUser && appPassword) {
+    const transporter = nodemailer.createTransport({ service: "gmail", auth: { user: gmailUser, pass: appPassword },
+      connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 10000 });
+    const result = await transporter.sendMail({ from: { name: "VQA Traffic", address: gmailUser },
+      to: annotator.email, subject, text });
+    if (result.rejected.length) throw new Error("Gmail rejected the annotator recipient");
+    console.info("Sent annotator relabel request email", input.eventId, result.messageId);
+    return "sent";
+  }
+
+  if (!resendKey || !resendFrom) return "unconfigured";
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json",
+      "Idempotency-Key": `annotator-relabel/${input.eventId}` },
+    body: JSON.stringify({ from: resendFrom, to: [annotator.email], subject, text }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    console.error("Resend rejected annotator relabel email", input.eventId, response.status, await response.text());
+    throw new Error("Email provider rejected the annotator recipient");
+  }
+  console.info("Sent annotator relabel request through Resend", input.eventId);
+  return "sent";
+}
+
 const reasonLabels: Record<string, string> = {
   overcut: "Video bị cắt quá mức",
   too_difficult: "Tình huống quá khó",

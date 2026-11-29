@@ -39,6 +39,10 @@ Do not use the account's normal password or commit the App Password to the repos
 Recipients are read from enabled admin profiles in Supabase; no recipient list is stored in environment variables.
 Reports are saved even if email delivery is unavailable, and the report API includes `notification_status` as `sent`, `unconfigured`, or `failed`.
 
+Email requests for an annotator to relabel a video use the same Gmail settings.
+If Gmail is not configured, Resend delivery requires `RESEND_API_KEY` and a verified `REPORT_EMAIL_FROM` sender.
+The test sender `onboarding@resend.dev` is not used for annotator recipients.
+
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
