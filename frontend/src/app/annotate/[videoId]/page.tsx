@@ -104,7 +104,9 @@ export default async function VideoPage({ params, searchParams }: Context) {
     : { data: null, error: null };
   if (trainingResult.error) throw new Error(trainingResult.error.message);
   const trainingsDone = profile.role === "admin" ? null : (trainingResult.data ?? []).map((row) => row.training as string);
-  return <HostedLabeling video={video} initialAssignment={assignmentResult.data} trainingsDone={trainingsDone}
+  // This route can move between video IDs with a client-side navigation. Reset
+  // all client state (drafts, entities, label, and media position) for each video.
+  return <HostedLabeling key={video.id} video={video} initialAssignment={assignmentResult.data} trainingsDone={trainingsDone}
     initialLabel={labelResult.data as { event_label: "accident" | "near-miss" } | null}
     initialDrafts={initialDrafts as HostedDraft[]}
     labelDecision={(labelDecisionResult.data?.event_label ?? null) as "accident" | "near-miss" | null}
