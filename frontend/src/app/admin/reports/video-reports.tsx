@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { currentVersion, getCodebook } from "@/lib/codebook";
 import { ReportVideoEvidence } from "./report-video-evidence";
 
 type Reason = "overcut" | "too_difficult" | "entity_color_unclear" | "cause_too_difficult" | "cell_conflict";
@@ -23,6 +24,18 @@ const reasonLabel: Record<Reason, string> = {
 };
 const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng", excluded: "Đã loại video" };
 const cellFilterValue = (report: VideoReportRow) => `${report.question_group ?? ""}::${report.target_cell || report.target_label || ""}`;
+const C_CODEBOOK = getCodebook(currentVersion("C") ?? "");
+
+function requiredDependentCells(report: VideoReportRow, answer: string) {
+  if (!report.question_group || !report.target_cell) return [];
+  const book = report.question_group === "C" ? C_CODEBOOK : undefined;
+  const parent = book?.cells.find((cell) => cell.id === report.target_cell);
+  const selected = parent?.options?.find((option) => option.label.trim().toLocaleLowerCase("vi") === answer.trim().toLocaleLowerCase("vi"));
+  if (!book || !parent || !selected) return [];
+  return book.cells.filter((cell) => cell.parent_cell === parent.id)
+    .map((cell) => ({ cell, options: (cell.options ?? []).filter((option) => option.parent === selected.id) }))
+    .filter(({ options }) => options.length > 0);
+}
 
 export function VideoReports({ initialReports }: { initialReports: VideoReportRow[] }) {
   const [reports, setReports] = useState(initialReports);
@@ -36,6 +49,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [dependentAnswers, setDependentAnswers] = useState<Record<string, Record<string, string>>>({});
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const openCount = reports.filter((report) => report.status === "open").length;
   const resolvedCount = reports.length - openCount;
@@ -68,10 +82,17 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
   }
 
   async function finalize(report: VideoReportRow) {
+    const answer = answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "");
+    const required = requiredDependentCells(report, answer);
+    const selectedDependents = dependentAnswers[report.id] ?? {};
+    if (required.some(({ cell }) => !selectedDependents[cell.id])) {
+      setError("Hãy chọn đủ thông tin phụ thuộc vào đáp án nhóm C trước khi chốt.");
+      return;
+    }
     setBusy(report.id); setError(""); setMessage("");
     try {
       const response = await fetch(`/api/admin/reports/${report.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answer: answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "") }) });
+        body: JSON.stringify({ answer, dependent_answers: selectedDependents }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? `Lỗi ${response.status}`);
       setReports((current) => current.map((row) => row.id === report.id ? { ...row, status: "resolved", final_answer: result.final_answer, resolved_at: new Date().toISOString() } : row));
@@ -210,9 +231,18 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
           {report.votes.length ? <ul className="mt-2 flex flex-col gap-1 text-sm">{report.votes.map((vote) => <li key={vote.id} className="rounded bg-background p-2"><strong>{vote.annotator?.name ?? "Annotator"}:</strong> {vote.answer}</li>)}</ul>
             : <p className="mt-2 text-sm text-muted">Chưa có annotator gửi lựa chọn.</p>}
           {report.status === "open" ? <><label className="mt-3 block text-sm font-medium">Đáp án cuối cùng do admin chốt
-            <input value={answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")} maxLength={1000} onChange={(event) => setAnswers((current) => ({ ...current, [report.id]: event.target.value }))}
+            <input value={answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")} maxLength={1000} onChange={(event) => {
+              setAnswers((current) => ({ ...current, [report.id]: event.target.value }));
+              setDependentAnswers((current) => ({ ...current, [report.id]: {} }));
+            }}
               className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground" placeholder="Nhập đáp án chính thức" />
-          </label><button type="button" disabled={busy !== null} onClick={() => void finalize(report)} className="mt-3 rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === report.id ? "Đang chốt…" : "Chốt đáp án"}</button></>
+          </label>{requiredDependentCells(report, answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")).map(({ cell, options }) => <label key={cell.id} className="mt-3 block text-sm font-medium">{cell.label} (bắt buộc theo đáp án đã chọn)
+            <select value={dependentAnswers[report.id]?.[cell.id] ?? ""} onChange={(event) => setDependentAnswers((current) => ({ ...current, [report.id]: { ...current[report.id], [cell.id]: event.target.value } }))}
+              className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground">
+              <option value="">Chọn {cell.label.toLocaleLowerCase("vi")}</option>
+              {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>)}<button type="button" disabled={busy !== null || requiredDependentCells(report, answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")).some(({ cell }) => !dependentAnswers[report.id]?.[cell.id])} onClick={() => void finalize(report)} className="mt-3 rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === report.id ? "Đang chốt…" : "Chốt đáp án"}</button></>
             : report.final_answer && <div className="mt-3 rounded border border-green/30 bg-green/10 p-3"><p className="text-sm"><strong>Đáp án admin:</strong> {report.final_answer}</p>
               <p className="mt-1 text-xs text-green">Ô này đã được cập nhật vào câu trả lời đã lưu của người báo cáo.</p></div>}
         </div>}
