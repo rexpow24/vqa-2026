@@ -1,5 +1,6 @@
 import { requireApiProfile } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
+import { nextAssignedVideoAfter } from "@/lib/videos/next-assigned";
 import { outcomeConflict, type StoredOutcome } from "@/lib/codebook/outcome";
 import type { Slots } from "@/lib/codebook/compose";
 
@@ -21,13 +22,18 @@ export async function POST(_request: Request, context: Context) {
   if (error) return Response.json({ error: error.message }, { status: 422 });
   if (!data) return Response.json({ error: "Assignment not found" }, { status: 404 });
 
-  // Advance by sequence from the video just completed, even if an older
-  // assignment is still unfinished.
-  const { data: queue } = await supabase.rpc("next_assigned_video_after", { after_video_id: id });
-  const next = Array.isArray(queue) && queue.length ? queue[0] : null;
+  // Advance by sequence from this video, even if an older assignment is still
+  // unfinished. Query the caller's assignments directly so an outdated RPC
+  // definition cannot send them backwards in the queue.
+  let next: Awaited<ReturnType<typeof nextAssignedVideoAfter>>;
+  try {
+    next = await nextAssignedVideoAfter(supabase, profile.id, id);
+  } catch (cause) {
+    return Response.json({ error: cause instanceof Error ? cause.message : "Không tìm được video kế tiếp." }, { status: 422 });
+  }
   return Response.json({
     ...data,
-    next_video_id: next?.video_id ?? null,
+    next_video_id: next?.id ?? null,
     next_filename: next?.filename ?? null,
   });
 }
