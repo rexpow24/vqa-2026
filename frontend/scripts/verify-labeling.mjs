@@ -37,7 +37,7 @@ try {
   expect(await request(`/api/admin/videos/${videoId}/drafts`, admin.cookie, "POST", form), 200, "CSV upload");
   const { data: drafts, error: draftError } = await admin.client.from("video_drafts")
     .select("id,qgroup").eq("video_id", videoId);
-  if (draftError || drafts.length !== 9) throw new Error("CSV did not create nine drafts");
+  if (draftError || drafts.length !== GROUP_CODES.length) throw new Error(`CSV did not create ${GROUP_CODES.length} drafts`);
   console.log("Admin CSV import: OK");
 
   const created = await request("/api/admin/users", admin.cookie, "POST", {
@@ -92,11 +92,40 @@ try {
     const expected = KEYFRAME_GROUPS.includes(draft.qgroup) ? 2 : 0;
     if (marks.length !== expected) throw new Error(`${draft.qgroup} stored ${marks.length} evidence frames, expected ${expected}`);
   }
-  expect(await request(`/api/videos/${videoId}/complete`, annotator.cookie, "POST", {}), 200, "Complete nine drafts");
+  expect(await request(`/api/videos/${videoId}/complete`, annotator.cookie, "POST", {}), 200, `Complete ${GROUP_CODES.length} drafts`);
+  const { data: assignment, error: assignmentError } = await privileged.from("video_assignments")
+    .select("id,status").eq("video_id", videoId).eq("annotator_id", testUserId).single();
+  if (assignmentError || !assignment) throw assignmentError ?? new Error("Test assignment was not saved");
+  const { data: report, error: reportError } = await privileged.from("video_reports").insert({
+    video_id: videoId, assignment_id: assignment.id, annotator_id: testUserId,
+    reason: "overcut", note: "Temporary admin workspace test",
+  }).select("id").single();
+  if (reportError || !report) throw reportError ?? new Error("Test report was not created");
+  const workspace = await request(`/annotate/${videoId}?admin_report=${report.id}`, admin.cookie);
+  expect(workspace, 200, "Admin report workspace");
+  if (!String(workspace.data).includes("Đang xử lý báo cáo của")) throw new Error("Report workspace did not render the annotator context");
+  expect(await request(`/api/drafts/${groupDraft("S").id}/annotation`, admin.cookie, "POST", {
+    admin_report_id: report.id, verdict: "DISAGREE", reason_code: "sai diễn đạt",
+    edited_answer: "Admin corrected S answer", human_keyframes_s: [],
+  }), 200, "Admin saves report annotation as target annotator");
+  const { data: corrected, error: correctionError } = await privileged.from("qa_annotations")
+    .select("annotator_id,verdict,edited_answer").eq("draft_id", groupDraft("S").id).single();
+  if (correctionError || corrected?.annotator_id !== testUserId || corrected?.edited_answer !== "Admin corrected S answer") {
+    throw correctionError ?? new Error("Admin workspace did not update the target annotator answer");
+  }
+  expect(await request(`/api/videos/${videoId}/label`, admin.cookie, "POST", {
+    admin_report_id: report.id, event_label: "near-miss",
+  }), 200, "Admin saves report event label as target annotator");
+  expect(await request(`/api/admin/reports/${report.id}/workspace`, admin.cookie, "POST", { action: "resolve" }),
+    200, "Admin resolves complete report workspace");
+  const { data: completedAssignment } = await privileged.from("video_assignments").select("status")
+    .eq("id", assignment.id).single();
+  if (completedAssignment?.status !== "completed") throw new Error("Admin report editing changed the annotator assignment status");
+  console.log("Admin report workspace, target-owned saves, resolution, and completed assignment preservation: OK");
   const { data: ownLabel } = await annotator.client.from("video_labels").select("event_label")
     .eq("video_id", videoId).single();
-  if (ownLabel?.event_label !== "accident") {
-    throw new Error("Independent annotation label was altered by reference CSV");
+  if (ownLabel?.event_label !== "near-miss") {
+    throw new Error("Admin report workspace did not update the target annotator event label");
   }
   const secondForm = new FormData();
   secondForm.set("file", new File([[header, ...lines].join("\n")], "labeling.csv", { type: "text/csv" }));
