@@ -6,40 +6,84 @@ import { groupOrder } from "@/lib/qgroups";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireWelcome } from "@/lib/trainings-server";
 
-type Context = { params: Promise<{ videoId: string }>; searchParams?: Promise<{ format?: string }> };
+type Context = { params: Promise<{ videoId: string }>; searchParams?: Promise<{ format?: string; admin_report?: string }> };
 
 export default async function VideoPage({ params, searchParams }: Context) {
   const profile = await requireProfile();
   const { videoId } = await params;
-  const requestedFormat = (await searchParams)?.format;
+  const query = await searchParams;
+  const requestedFormat = query?.format;
+  const adminReportId = query?.admin_report ?? null;
   const supabase = await createClient();
   // features/welcome-gate: before any of the video is read, so nothing of it reaches an untrained annotator.
   await requireWelcome(supabase, profile);
   const { data: video } = await supabase.from("videos")
     .select("id,seq,filename,duration_s,available,status").eq("id", videoId).maybeSingle();
   if (!video || video.status !== "active") notFound();
+  let adminTargetId: string | null = null;
+  let adminTargetName = "annotator";
+  const admin = profile.role === "admin" && adminReportId ? createAdminClient() : null;
+  if (adminReportId) {
+    if (!admin) notFound();
+    const { data: report } = await admin.from("video_reports").select("id,video_id,annotator_id,status")
+      .eq("id", adminReportId).eq("video_id", videoId).maybeSingle();
+    if (!report || report.status !== "open") notFound();
+    adminTargetId = report.annotator_id;
+    const { data: targetProfile } = await admin.from("user_profiles").select("name,email").eq("id", adminTargetId).maybeSingle();
+    adminTargetName = targetProfile?.name || targetProfile?.email || "annotator";
+  }
   const [assignmentResult, labelResult, draftsResult, labelDecisionResult] = await Promise.all([
     supabase.from("video_assignments").select("id,status,completed_at,answer_format").eq("video_id", videoId).eq("annotator_id", profile.id).maybeSingle(),
     supabase.from("video_labels").select("event_label").eq("video_id", videoId).eq("annotator_id", profile.id).maybeSingle(),
     supabase.from("video_drafts").select("id,qgroup,group_name,question,answer,source_kind,truncated,completion_tokens,latency_ms,prompt_version,frame_times_s,predicted_keyframes_s")
       .eq("video_id", videoId).neq("qgroup", "V"),
     // RLS returns a decision only to the annotators it was decided between.
-    supabase.from("label_adjudications").select("event_label").eq("video_id", videoId).maybeSingle(),
+    (adminTargetId ? admin! : supabase).from("label_adjudications").select("event_label").eq("video_id", videoId).maybeSingle(),
   ]);
   const error = assignmentResult.error ?? labelResult.error ?? draftsResult.error ?? labelDecisionResult.error;
   if (error) throw new Error(error.message);
   const drafts = draftsResult.data ?? [];
   const draftIds = drafts.map((draft) => draft.id);
-  const slotForm = assignmentResult.data?.answer_format === "slots";
-  const [annotationResult, decisionResult, entityResult] = draftIds.length ? await Promise.all([
-    supabase.from("qa_annotations").select("draft_id,verdict,reason_code,reason_note,edited_answer,generated_answer,human_keyframes_s,slots,codebook_version")
-      .eq("annotator_id", profile.id).in("draft_id", draftIds),
-    supabase.from("answer_adjudications").select("draft_id,final_verdict,final_answer,final_keyframes_s").in("draft_id", draftIds),
-    // The parties A, B, C of group E, only a slot assignment has them.
-    slotForm ? supabase.from("video_entities").select("entity_key,cells").eq("video_id", videoId).eq("annotator_id", profile.id)
-      .order("entity_key") : Promise.resolve({ data: [], error: null }),
-  ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-  const answersError = annotationResult.error ?? decisionResult.error ?? entityResult.error;
+  let effectiveAssignment = assignmentResult.data;
+  let effectiveLabel = labelResult.data;
+  let annotationRows: { draft_id: string; verdict: string | null; reason_code: string | null; reason_note: string | null;
+    edited_answer: string | null; generated_answer: string | null; human_keyframes_s: number[];
+    slots: Record<string, unknown> | null; codebook_version: string | null }[] = [];
+  let entityRows: { entity_key: string; cells: Record<string, unknown> }[] = [];
+  if (adminTargetId && admin) {
+    const [targetAssignment, targetLabel, targetAnnotations, targetEntities] = await Promise.all([
+      admin.from("video_assignments").select("id,status,completed_at,answer_format")
+        .eq("video_id", videoId).eq("annotator_id", adminTargetId).maybeSingle(),
+      admin.from("video_labels").select("event_label").eq("video_id", videoId).eq("annotator_id", adminTargetId).maybeSingle(),
+      admin.from("qa_annotations").select("draft_id,verdict,reason_code,reason_note,edited_answer,generated_answer,human_keyframes_s,slots,codebook_version")
+        .in("draft_id", draftIds).eq("annotator_id", adminTargetId),
+      admin.from("video_entities").select("entity_key,cells").eq("video_id", videoId).eq("annotator_id", adminTargetId).order("entity_key"),
+    ]);
+    const targetError = targetAssignment.error ?? targetLabel.error ?? targetAnnotations.error ?? targetEntities.error;
+    if (targetError) throw new Error(targetError.message);
+    if (!targetAssignment.data) notFound();
+    effectiveAssignment = targetAssignment.data;
+    effectiveLabel = targetLabel.data;
+    annotationRows = targetAnnotations.data ?? [];
+    entityRows = targetEntities.data ?? [];
+  } else {
+    const [ownAnnotations, ownEntities] = await Promise.all([
+      draftIds.length ? supabase.from("qa_annotations").select("draft_id,verdict,reason_code,reason_note,edited_answer,generated_answer,human_keyframes_s,slots,codebook_version")
+        .eq("annotator_id", profile.id).in("draft_id", draftIds) : Promise.resolve({ data: [], error: null }),
+      draftIds.length && assignmentResult.data?.answer_format === "slots"
+        ? supabase.from("video_entities").select("entity_key,cells").eq("video_id", videoId).eq("annotator_id", profile.id).order("entity_key")
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    const ownError = ownAnnotations.error ?? ownEntities.error;
+    if (ownError) throw new Error(ownError.message);
+    annotationRows = ownAnnotations.data ?? [];
+    entityRows = ownEntities.data ?? [];
+  }
+  const slotForm = effectiveAssignment?.answer_format === "slots";
+  const decisionResult = draftIds.length
+    ? await supabase.from("answer_adjudications").select("draft_id,final_verdict,final_answer,final_keyframes_s").in("draft_id", draftIds)
+    : { data: [], error: null };
+  const answersError = decisionResult.error;
   if (answersError) throw new Error(answersError.message);
   let adminAnswers: {
     annotator_id: string; annotator_name: string; annotator_email: string; assignment_status: string;
@@ -49,7 +93,7 @@ export default async function VideoPage({ params, searchParams }: Context) {
   let adminHasSlotAssignment = false;
   let adminEntities: { entity_key: string; cells: Record<string, unknown> }[] = [];
   let selectedAdminSlotAnswers: typeof adminAnswers = undefined;
-  if (profile.role === "admin" && draftIds.length) {
+  if (profile.role === "admin" && draftIds.length && !adminTargetId) {
     const admin = createAdminClient();
     const [adminAssignments, adminAnnotations] = await Promise.all([
       admin.from("video_assignments").select("annotator_id,status,answer_format,user_profiles(name,email)").eq("video_id", videoId),
@@ -84,7 +128,7 @@ export default async function VideoPage({ params, searchParams }: Context) {
   }
   const selectedByGroup = new Map((selectedAdminSlotAnswers ?? []).map((answer) => [answer.qgroup, answer]));
   const initialDrafts = drafts.map((draft) => {
-    const own = annotationResult.data?.find((item) => item.draft_id === draft.id);
+    const own = annotationRows.find((item) => item.draft_id === draft.id);
     const adminAnswer = selectedByGroup.get(draft.qgroup);
     return { ...draft, verdict: own?.verdict ?? adminAnswer?.verdict ?? null,
       reason_code: own?.reason_code ?? null, reason_note: own?.reason_note ?? null,
@@ -106,13 +150,17 @@ export default async function VideoPage({ params, searchParams }: Context) {
   const trainingsDone = profile.role === "admin" ? null : (trainingResult.data ?? []).map((row) => row.training as string);
   // This route can move between video IDs with a client-side navigation. Reset
   // all client state (drafts, entities, label, and media position) for each video.
-  return <HostedLabeling key={video.id} video={video} initialAssignment={assignmentResult.data} trainingsDone={trainingsDone}
-    initialLabel={labelResult.data as { event_label: "accident" | "near-miss" } | null}
+  return <HostedLabeling key={`${video.id}:${adminTargetId ?? profile.id}`} video={video} initialAssignment={effectiveAssignment} trainingsDone={trainingsDone}
+    initialLabel={effectiveLabel as { event_label: "accident" | "near-miss" } | null}
     initialDrafts={initialDrafts as HostedDraft[]}
     labelDecision={(labelDecisionResult.data?.event_label ?? null) as "accident" | "near-miss" | null}
     answerFormat={displaySlotForm ? "slots" : "text"}
-    initialEntities={(entityResult.data ?? []).length > 0
-      ? (entityResult.data ?? []).map((row) => ({ key: row.entity_key as string, cells: row.cells as Record<string, unknown> }))
+    initialEntities={(entityRows ?? []).length > 0
+      ? (entityRows ?? []).map((row) => ({ key: row.entity_key as string, cells: row.cells as Record<string, unknown> }))
       : adminEntities.map((row) => ({ key: row.entity_key, cells: row.cells }))}
-    adminAnswers={adminAnswers} hideAdminReview={displaySlotForm && profile.role === "admin"} />;
+    adminAnswers={adminAnswers} hideAdminReview={Boolean(adminTargetId) || (displaySlotForm && profile.role === "admin")}
+    reportWorkspace={adminReportId && adminTargetId ? {
+      reportId: adminReportId,
+      annotatorName: adminTargetName,
+    } : null} />;
 }

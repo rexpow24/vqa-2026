@@ -1,5 +1,6 @@
 import { requireApiProfile } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { needsKeyframes } from "@/lib/qgroups";
 import { trainingRequired } from "@/lib/trainings-server";
 import { ComposeError, compose, type Slots } from "@/lib/codebook/compose";
@@ -20,23 +21,35 @@ export async function POST(request: Request, context: Context) {
   const { id } = await context.params;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
+  const reportId = typeof body.admin_report_id === "string" ? body.admin_report_id : null;
+  if (reportId && profile.role !== "admin") return Response.json({ error: "Chỉ admin mới được sửa báo cáo." }, { status: 403 });
+  const supabase = reportId ? createAdminClient() : await createClient();
+  let annotatorId = profile.id;
+  if (reportId) {
+    const { data: report } = await supabase.from("video_reports").select("annotator_id,status").eq("id", reportId).maybeSingle();
+    if (!report || report.status !== "open") return Response.json({ error: "Báo cáo không còn mở." }, { status: 409 });
+    annotatorId = report.annotator_id;
+  }
   const verdict = String(body.verdict ?? "");
   const reason = typeof body.reason_code === "string" ? body.reason_code : null;
   const note = typeof body.reason_note === "string" ? body.reason_note.trim() : null;
   const answer = typeof body.edited_answer === "string" ? body.edited_answer.trim() : null;
-  const supabase = await createClient();
   const { data: draft, error: draftError } = await supabase.from("video_drafts")
     .select("video_id,qgroup,answer,predicted_keyframes_s").eq("id", id).single();
   if (draftError || !draft) return Response.json({ error: "Không tìm thấy bản nháp." }, { status: 404 });
+  if (reportId) {
+    const { data: report } = await supabase.from("video_reports").select("video_id").eq("id", reportId).maybeSingle();
+    if (!report || report.video_id !== draft.video_id) return Response.json({ error: "Câu hỏi không thuộc video của báo cáo." }, { status: 404 });
+  }
   if (draft.qgroup === "V") return Response.json({ error: "Nhóm V đã được gỡ khỏi luồng gán nhãn.", code: "group_removed" }, { status: 410 });
   // features/c-training-gate: a group with a training video is saved only after the caller watched it.
-  const untrained = await trainingRequired(supabase, profile, draft.qgroup);
+  const untrained = reportId ? null : await trainingRequired(supabase, profile, draft.qgroup);
   if (untrained) return untrained;
   // Groups without evidence frames store none, even from a client that still sends some.
   // Groups that take them store exactly two: [start, end] of the event, start
   // before end (same rule as validate_qa_annotation, 20261112000016_keyframes_start_end.sql).
   const required = needsKeyframes(draft.qgroup);
-  if (verdict === "SLOTS") return saveSlotAnswer(supabase, profile.id, id, draft, body);
+  if (verdict === "SLOTS") return saveSlotAnswer(supabase, annotatorId, id, draft, body, Boolean(reportId));
   // A text answer never carries cells (validate_qa_annotation refuses them too).
   if (body.slots !== undefined || body.codebook_version !== undefined) {
     return Response.json({ error: "Câu trả lời dạng chữ không gửi ô.", code: "unexpected_slots" }, { status: 422 });
@@ -61,7 +74,7 @@ export async function POST(request: Request, context: Context) {
     return Response.json({ error: "Chỉ sửa đáp án khi chọn Không đồng ý." }, { status: 422 });
   }
   const { data, error } = await supabase.from("qa_annotations").upsert({
-    draft_id: id, annotator_id: profile.id, verdict,
+    draft_id: id, annotator_id: annotatorId, verdict,
     reason_code: verdict === "DISAGREE" ? reason : null,
     reason_note: verdict === "DISAGREE" ? note : null,
     edited_answer: edited,
@@ -73,28 +86,41 @@ export async function POST(request: Request, context: Context) {
     return Response.json({ error: "Câu này đã được thống nhất, không sửa được nữa." }, { status: 409 });
   }
   if (error) return Response.json({ error: error.message }, { status: 422 });
-  await supabase.from("video_assignments").update({ status: "in_progress" })
-    .eq("annotator_id", profile.id).eq("video_id", draft.video_id)
-    .neq("status", "completed");
+  if (!reportId) await supabase.from("video_assignments").update({ status: "in_progress" })
+    .eq("annotator_id", annotatorId).eq("video_id", draft.video_id).neq("status", "completed");
   return Response.json({ ...data, predicted_keyframes_s: draft.predicted_keyframes_s });
 }
 
 /** Remove a saved slot answer so the annotator can make a fresh selection. */
-export async function DELETE(_request: Request, context: Context) {
+export async function DELETE(request: Request, context: Context) {
   const profile = await requireApiProfile();
   if (profile instanceof Response) return profile;
   const { id } = await context.params;
-  const supabase = await createClient();
+  let body: Record<string, unknown> = {};
+  try { body = await request.json(); } catch { /* optional body */ }
+  const reportId = typeof body.admin_report_id === "string" ? body.admin_report_id : null;
+  if (reportId && profile.role !== "admin") return Response.json({ error: "Chỉ admin mới được sửa báo cáo." }, { status: 403 });
+  const supabase = reportId ? createAdminClient() : await createClient();
+  let annotatorId = profile.id;
+  if (reportId) {
+    const { data: report } = await supabase.from("video_reports").select("annotator_id,status").eq("id", reportId).maybeSingle();
+    if (!report || report.status !== "open") return Response.json({ error: "Báo cáo không còn mở." }, { status: 409 });
+    annotatorId = report.annotator_id;
+  }
   const { data: draft, error: draftError } = await supabase.from("video_drafts")
     .select("video_id,qgroup").eq("id", id).single();
   if (draftError || !draft) return Response.json({ error: "Không tìm thấy bản nháp." }, { status: 404 });
+  if (reportId) {
+    const { data: report } = await supabase.from("video_reports").select("video_id").eq("id", reportId).maybeSingle();
+    if (!report || report.video_id !== draft.video_id) return Response.json({ error: "Câu hỏi không thuộc video của báo cáo." }, { status: 404 });
+  }
   const { data: assignment } = await supabase.from("video_assignments").select("answer_format")
-    .eq("video_id", draft.video_id).eq("annotator_id", profile.id).maybeSingle();
+    .eq("video_id", draft.video_id).eq("annotator_id", annotatorId).maybeSingle();
   if (assignment?.answer_format !== "slots" || !isSlotGroup(draft.qgroup)) {
     return slotError("text_group", "Chỉ xóa được câu đã chọn ở nhóm dạng ô.", 422);
   }
   const { data: removed, error } = await supabase.from("qa_annotations").delete()
-    .eq("draft_id", id).eq("annotator_id", profile.id).eq("verdict", "SLOTS")
+    .eq("draft_id", id).eq("annotator_id", annotatorId).eq("verdict", "SLOTS")
     .select("draft_id");
   if (error?.message.includes("adjudicated")) {
     return slotError("adjudicated", "Câu này đã được thống nhất, không sửa được nữa.", 409);
@@ -110,10 +136,10 @@ export async function DELETE(_request: Request, context: Context) {
       .eq("video_id", draft.video_id).in("qgroup", dependentGroups);
     const dependentIds = (dependentDrafts ?? []).map((row) => row.id);
     if (dependentIds.length) await supabase.from("qa_annotations").delete()
-      .eq("annotator_id", profile.id).in("draft_id", dependentIds);
+      .eq("annotator_id", annotatorId).in("draft_id", dependentIds);
   }
-  await supabase.from("video_assignments").update({ status: "in_progress" })
-    .eq("annotator_id", profile.id).eq("video_id", draft.video_id).neq("status", "completed");
+  if (!reportId) await supabase.from("video_assignments").update({ status: "in_progress" })
+    .eq("annotator_id", annotatorId).eq("video_id", draft.video_id).neq("status", "completed");
   return Response.json({ deleted: true, qgroup: draft.qgroup, dependent_groups: dependentGroups });
 }
 
@@ -163,7 +189,7 @@ function keyframesOf(qgroup: string, value: unknown): number[] | null {
 // (validate_qa_annotation reads the assignment's answer_format); the checks
 // here only give the form a precise message first.
 async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: string, draft: Draft,
-  body: Record<string, unknown>) {
+  body: Record<string, unknown>, adminWorkspace = false) {
   const { data: assignment } = await supabase.from("video_assignments").select("answer_format")
     .eq("video_id", draft.video_id).eq("annotator_id", annotatorId).maybeSingle();
   if (assignment?.answer_format !== "slots" || !isSlotGroup(draft.qgroup)) {
@@ -248,8 +274,12 @@ async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: st
     if (error instanceof ComposeError) return slotError(error.code, error.message);
     throw error;
   }
-  const { data: saved, error } = await supabase.rpc("save_slot_answers", { rows })
-    .select("draft_id,verdict,reason_code,reason_note,edited_answer,slots,codebook_version,human_keyframes_s,annotated_at");
+  const result = adminWorkspace
+    ? await supabase.from("qa_annotations").upsert(rows.map((row) => ({ ...row, annotator_id: annotatorId, verdict: "SLOTS" })), { onConflict: "draft_id,annotator_id" })
+      .select("draft_id,verdict,reason_code,reason_note,edited_answer,slots,codebook_version,human_keyframes_s,annotated_at")
+    : await supabase.rpc("save_slot_answers", { rows })
+      .select("draft_id,verdict,reason_code,reason_note,edited_answer,slots,codebook_version,human_keyframes_s,annotated_at");
+  const { data: saved, error } = result;
   const data = (saved as { draft_id: string }[] | null)?.find((row) => row.draft_id === draftId);
   // Saving C re-composes the caller's R answer; the form shows that sentence too.
   const also = (saved as { draft_id: string }[] | null)?.filter((row) => row.draft_id !== draftId) ?? [];
@@ -258,7 +288,7 @@ async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: st
   }
   // validate_slots and validate_qa_annotation name the broken rule in HINT.
   if (error) return slotError(error.hint || "invalid_slots", error.message);
-  await supabase.from("video_assignments").update({ status: "in_progress" })
+  if (!adminWorkspace) await supabase.from("video_assignments").update({ status: "in_progress" })
     .eq("annotator_id", annotatorId).eq("video_id", draft.video_id)
     .neq("status", "completed");
   return Response.json({ ...data, predicted_keyframes_s: draft.predicted_keyframes_s, also });

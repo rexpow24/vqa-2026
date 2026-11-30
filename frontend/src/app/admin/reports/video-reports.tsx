@@ -238,13 +238,15 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
     {visible.length === 0 ? <p className="rounded-md border border-border bg-surface p-5 text-sm text-muted">Không có báo cáo phù hợp với bộ lọc hiện tại.</p>
       : <div className="flex flex-col gap-3">{visible.map((report) => <article key={report.id} className={`rounded-md border border-border border-l-4 bg-surface p-4 ${report.reason === "cell_conflict" ? "border-l-accent" : "border-l-amber"}`}>
         <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0">
-          <p className={`mb-1 inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${report.reason === "cell_conflict" ? "bg-accent/10 text-accent" : "bg-amber/10 text-amber"}`}>{report.reason === "cell_conflict" ? "Báo cáo theo nhóm / ô" : "Báo cáo toàn video"}</p>
           <h3 className="font-semibold">{report.video ? <><span className="text-accent">#{report.video.seq}</span> {report.video.filename}</> : "Video không còn tồn tại"}</h3>
-          <p className="mt-1 text-sm text-amber">{reasonLabel[report.reason]}{report.question_group ? ` · Nhóm ${report.question_group}` : ""}</p>
-          {report.target_label && <p className="mt-1 text-sm">{report.reason === "cell_conflict" && report.entity_key ? `Bên ${report.entity_key} · ` : report.reason === "cell_conflict" && report.target_index !== null ? `Bên ${report.target_index + 1} · ` : ""}{report.target_label}</p>}
-          <p className="mt-1 text-xs text-muted">Báo cáo bởi {report.annotator?.name || report.annotator?.email || "annotator"} · {new Date(report.created_at).toLocaleString("vi-VN")}</p>
-        </div><span className={`rounded border px-2 py-1 text-xs ${report.status === "open" ? "border-amber/50 text-amber" : "border-green/50 text-green"}`}>{statusLabel[report.status]}</span></div>
+          <p className="mt-1 text-sm text-amber">{reasonLabel[report.reason]}{report.question_group ? ` · Nhóm ${report.question_group}` : ""}{report.target_label ? ` · ${report.target_label}` : ""}</p>
+          <p className="mt-1 text-xs text-muted">{report.reason === "cell_conflict" ? "Báo cáo theo nhóm / ô" : "Báo cáo toàn video"} · {report.annotator?.name || report.annotator?.email || "annotator"} · {new Date(report.created_at).toLocaleString("vi-VN")}</p>
+        </div><div className="flex shrink-0 items-center gap-2"><span className={`rounded border px-2 py-1 text-xs ${report.status === "open" ? "border-amber/50 text-amber" : "border-green/50 text-green"}`}>{statusLabel[report.status]}</span>
+          {report.video && report.status === "open" && <Link href={`/annotate/${report.video.id}?admin_report=${encodeURIComponent(report.id)}`} className="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110">Xử lý</Link>}</div></div>
         {report.note && <p className="mt-3 whitespace-pre-wrap rounded border border-border bg-background p-3 text-sm">{report.note}</p>}
+        <details className="mt-3 rounded border border-border bg-background p-3">
+          <summary className="cursor-pointer text-sm font-medium">Chi tiết và cách xử lý hiện có</summary>
+          <div className="mt-3">
         {report.reason === "cell_conflict" && report.report_snapshot && <details className="mt-3 rounded border border-border bg-background p-3"><summary className="cursor-pointer text-sm">Câu trả lời đã che ô cần phân xử</summary>
           <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(report.report_snapshot, null, 2)}</pre></details>}
         {report.video && <ReportVideoEvidence videoId={report.video.id} seq={report.video.seq} />}
@@ -309,6 +311,8 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
         </div>}
         {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
         {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}
+          </div>
+        </details>
       </article>)}</div>}
   </div>;
 }

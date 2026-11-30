@@ -1,5 +1,6 @@
 import { requireApiProfile } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { currentVersion, getCodebook } from "@/lib/codebook";
 import { ComposeError, compose } from "@/lib/codebook/compose";
 import { trainingRequired } from "@/lib/trainings-server";
@@ -19,7 +20,16 @@ export async function PUT(request: Request, context: Context) {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
   // features/c-training-gate: group E is saved only after the caller watched the E training video.
-  const untrained = await trainingRequired(await createClient(), profile, "E");
+  const reportId = typeof body.admin_report_id === "string" ? body.admin_report_id : null;
+  if (reportId && profile.role !== "admin") return Response.json({ error: "Chỉ admin mới được sửa báo cáo." }, { status: 403 });
+  const supabase = reportId ? createAdminClient() : await createClient();
+  let annotatorId = profile.id;
+  if (reportId) {
+    const { data: report } = await supabase.from("video_reports").select("annotator_id,video_id,status").eq("id", reportId).maybeSingle();
+    if (!report || report.status !== "open" || report.video_id !== id) return Response.json({ error: "Báo cáo không còn mở hoặc không thuộc video này." }, { status: 409 });
+    annotatorId = report.annotator_id;
+  }
+  const untrained = reportId ? null : await trainingRequired(supabase, profile, "E");
   if (untrained) return untrained;
   // Always the current E book, whatever an old open page sends (the O/Prev
   // pattern): E.v5 takes at most the two main parties, so an E.v4 page must not
@@ -48,7 +58,18 @@ export async function PUT(request: Request, context: Context) {
     if (error instanceof ComposeError) return slotError(error.code, error.message);
     throw error;
   }
-  const supabase = await createClient();
+  if (reportId) {
+    const authenticated = await createClient();
+    const { data, error } = await authenticated.rpc("admin_save_report_entities", {
+      p_report_id: reportId, version, entities: ordered, e_answer: sentence,
+    });
+    if (error?.hint === "entity_referenced") {
+      return slotError("entity_referenced", error.message, 409);
+    }
+    if (error?.message.includes("adjudicated")) return slotError("adjudicated", error.message, 409);
+    if (error) return slotError(error.hint || "invalid_slots", error.message);
+    return Response.json(data);
+  }
   const { data, error } = await supabase.rpc("save_video_entities", {
     target_video: id, version, entities: ordered, e_answer: sentence,
   });
@@ -67,7 +88,7 @@ export async function PUT(request: Request, context: Context) {
   }
   if (error) return slotError(error.hint || "invalid_slots", error.message);
   await supabase.from("video_assignments").update({ status: "in_progress" })
-    .eq("annotator_id", profile.id).eq("video_id", id)
+    .eq("annotator_id", annotatorId).eq("video_id", id)
     .neq("status", "completed");
   return Response.json(data);
 }

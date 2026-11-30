@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { currentVersion } from "@/lib/codebook";
 import type { Entity } from "@/lib/codebook/compose";
 import {
@@ -23,13 +23,15 @@ type SavedEntities = { entities: Entity[] | null; edited_answer: string; slots: 
  * group then picks its parties from the saved list. A party another group
  * still points to cannot be removed or changed (409 from the database).
  */
-export function EntityCard({ videoId, draft, saved, canSave, onSaved, trainingsDone = null, onTrained, onReference }: {
+export function EntityCard({ videoId, draft, saved, canSave, onSaved, trainingsDone = null, onTrained, onReference, adminReportId, onPendingChange }: {
   videoId: string; draft: SlotDraft; saved: Entity[]; canSave: boolean;
   onSaved: (entities: Entity[], row: { edited_answer: string; slots: { entities: Entity[] } }) => void;
   /** Training ids the caller completed; null when not gated (features/c-training-gate). */
   trainingsDone?: string[] | null; onTrained?: (id: string) => void;
   /** Opens the E training video beside the labelling video (features/e-naming-hint). */
   onReference?: (clip: ReferenceClip) => void;
+  adminReportId?: string;
+  onPendingChange?: (draftId: string, pending: boolean) => void;
 }) {
   const [list, setList] = useState<Entity[]>(() => saved.length ? saved : [{ key: "A", cells: {} }]);
   const [saving, setSaving] = useState(false);
@@ -39,6 +41,10 @@ export function EntityCard({ videoId, draft, saved, canSave, onSaved, trainingsD
   const found = entityProblems(list);
   const stored = draft.verdict === "SLOTS";
   const dirty = !stored || !sameSlots(built, saved);
+  useEffect(() => {
+    onPendingChange?.(draft.id, dirty || saving);
+    return () => onPendingChange?.(draft.id, false);
+  }, [dirty, draft.id, onPendingChange, saving]);
   const sentence = preview("E", { entities: built }, { entities: built });
 
   function setCell(key: string, cellId: string, value: Cells[string] | undefined) {
@@ -56,7 +62,7 @@ export function EntityCard({ videoId, draft, saved, canSave, onSaved, trainingsD
     setSaving(true);
     try {
       const result = await postJson<SavedEntities>(`/api/videos/${videoId}/entities`, "PUT",
-        { codebook_version: currentVersion("E"), entities: built });
+        { codebook_version: currentVersion("E"), entities: built, ...(adminReportId ? { admin_report_id: adminReportId } : {}) });
       setTried(false);
       onSaved(result.entities ?? [], { edited_answer: result.edited_answer, slots: result.slots });
     } catch (cause) {

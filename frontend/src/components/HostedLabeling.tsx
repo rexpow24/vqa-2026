@@ -63,13 +63,15 @@ async function requestJson<T>(url: string, body?: object): Promise<T> {
 }
 
 export function HostedLabeling({ video, initialAssignment, initialLabel, initialDrafts, labelDecision,
-  answerFormat = "text", initialEntities = [], adminAnswers, hideAdminReview = false, trainingsDone = null }: {
+  answerFormat = "text", initialEntities = [], adminAnswers, hideAdminReview = false, trainingsDone = null, reportWorkspace = null }: {
   video: Video; initialAssignment: Assignment | null; initialLabel: Label | null; initialDrafts: HostedDraft[];
   labelDecision: EventLabel | null;
   // "slots": S, E, C, O, R, Prev are answered with the slot form; N and Attr stay text.
   answerFormat?: "text" | "slots"; initialEntities?: Entity[]; adminAnswers?: AdminAnswer[]; hideAdminReview?: boolean;
   /** Training ids the caller completed (features/c-training-gate); null when not gated (admins). */
   trainingsDone?: string[] | null;
+  /** Scoped admin report workspace. API routes derive the annotation owner from this report. */
+  reportWorkspace?: { reportId: string; annotatorName: string } | null;
 }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -80,6 +82,7 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
   const [playhead, setPlayhead] = useState(0);
   const [step, setStep] = useState<number>(STEP_OPTIONS[0]);
   const [busy, setBusy] = useState(false);
+  const [pendingSaves, setPendingSaves] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const derivedSyncVideo = useRef("");
@@ -94,6 +97,10 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
       body: JSON.stringify({ reference: clip.id, chosen: clip.chosen, video_id: video.id }) }).catch(() => undefined);
   }
   const ready = drafts.length === GROUP_CODES.length;
+  const pendingSave = Object.values(pendingSaves).some(Boolean);
+  const reportSavePending = useCallback((draftId: string, pending: boolean) => {
+    setPendingSaves((current) => current[draftId] === pending ? current : { ...current, [draftId]: pending });
+  }, []);
   // The saved parties of group E, which every other slot group picks from.
   const [entities, setEntities] = useState<Entity[]>(initialEntities);
   const causeDraft = drafts.find((draft) => draft.qgroup === "C");
@@ -105,13 +112,14 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
   useEffect(() => {
     if (answerFormat !== "slots" || !assignment || derivedSyncVideo.current === video.id) return;
     derivedSyncVideo.current = video.id;
-    void requestJson<{ rows: SavedSlotRow[] }>(`/api/videos/${video.id}/derive-prev`).then(({ rows }) => {
+    const path = `/api/videos/${video.id}/derive-prev`;
+    void requestJson<{ rows: SavedSlotRow[] }>(path, reportWorkspace ? { admin_report_id: reportWorkspace.reportId } : {}).then(({ rows }) => {
       if (rows.length) setDrafts((current) => current.map((item) => {
         const row = rows.find((candidate) => candidate.draft_id === item.id);
         return row ? { ...item, ...row } : item;
       }));
     }).catch((cause) => setError(cause instanceof Error ? cause.message : "Không thể tự đồng bộ Prev từ C."));
-  }, [answerFormat, assignment, video.id]);
+  }, [answerFormat, assignment, video.id, reportWorkspace]);
   async function slotSaved(draft: HostedDraft, rows: SavedSlotRow[]) {
     setDrafts((current) => current.map((item) => {
       const row = rows.find((candidate) => candidate.draft_id === item.id);
@@ -121,8 +129,9 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
     setMessage(`Đã lưu câu ${draft.qgroup}.`); setError("");
     if (answerFormat === "slots") {
       try {
+        const derivedUrl = `/api/videos/${video.id}/derived-n`;
         const result = await requestJson<{ complete: boolean; missing?: string[]; draft_id?: string; verdict?: StoredVerdict;
-          generated_answer?: string | null }>(`/api/videos/${video.id}/derived-n`);
+          generated_answer?: string | null }>(derivedUrl, reportWorkspace ? { admin_report_id: reportWorkspace.reportId } : {});
         if (result.complete && result.draft_id) {
           setDrafts((current) => current.map((item) => item.id === result.draft_id
             ? { ...item, verdict: result.verdict ?? "AGREE", generated_answer: result.generated_answer ?? null } : item));
@@ -172,7 +181,9 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
     if (!assignment) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const saved = await requestJson<Label>(`/api/videos/${video.id}/label`, { event_label: value });
+      const saved = await requestJson<Label>(`/api/videos/${video.id}/label`, {
+        event_label: value, ...(reportWorkspace ? { admin_report_id: reportWorkspace.reportId } : {}),
+      });
       setLabel(saved); setMessage("Đã lưu nhãn video.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể lưu nhãn."); }
     finally { setBusy(false); }
@@ -210,15 +221,26 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể tìm video kế tiếp."); }
     finally { setBusy(false); }
   }
+  async function resolveReport() {
+    if (!reportWorkspace) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await requestJson(`/api/admin/reports/${reportWorkspace.reportId}/workspace`, { action: "resolve" });
+      router.push("/admin/reports");
+      router.refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể lưu và xử lý báo cáo."); }
+    finally { setBusy(false); }
+  }
   function seek(time: number) {
     if (videoRef.current) videoRef.current.currentTime = time;
   }
 
   return <div data-wide className="flex flex-col gap-5">
     <div className="flex flex-wrap items-center gap-3">
-      <Link href="/annotate" className="text-sm text-accent">← Danh sách video</Link>
+      <Link href={reportWorkspace ? "/admin/reports" : "/annotate"} className="text-sm text-accent">← {reportWorkspace ? "Hàng đợi báo cáo" : "Danh sách video"}</Link>
       <h2 className="text-lg font-semibold"><span className="tabular-nums text-accent">{`#${video.seq}`}</span> {video.filename}</h2>
-      {assignment && <VideoReportButton videoId={video.id} />}
+      {reportWorkspace && <span className="rounded border border-amber/40 bg-amber/5 px-2 py-1 text-xs text-amber">Đang xử lý báo cáo của {reportWorkspace.annotatorName}</span>}
+      {!reportWorkspace && assignment && <VideoReportButton videoId={video.id} />}
       <span className="ml-auto text-sm text-foreground/80">{done}/{drafts.length} câu đã duyệt</span>
     </div>
     {error && <p role="alert" className="rounded border border-red/40 bg-red/10 p-3 text-sm text-red">{error}</p>}
@@ -288,12 +310,15 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
           ? <DerivedSummaryCard key={draft.id} draft={draft} />
           : slotForm(draft) ? (draft.qgroup === "E"
           ? <EntityCard key={draft.id} videoId={video.id} draft={draft} saved={entities} canSave={!!assignment}
+            adminReportId={reportWorkspace?.reportId}
+            onPendingChange={reportWorkspace ? reportSavePending : undefined}
             trainingsDone={trained} onTrained={(id) => setTrained((current) => current ? [...current, id] : current)}
             onReference={openReference}
             onSaved={async (saved, row) => {
               setEntities(saved);
               try {
-                const { rows } = await requestJson<{ rows: SavedSlotRow[] }>(`/api/videos/${video.id}/derive-prev`);
+                const deriveUrl = `/api/videos/${video.id}/derive-prev`;
+                const { rows } = await requestJson<{ rows: SavedSlotRow[] }>(deriveUrl, reportWorkspace ? { admin_report_id: reportWorkspace.reportId } : {});
                 await slotSaved(draft, [{ draft_id: draft.id, verdict: "SLOTS", ...row }, ...rows]);
               } catch (cause) {
                 setError(cause instanceof Error ? cause.message : "Không thể đồng bộ Prev từ C sau khi đổi thực thể.");
@@ -301,7 +326,8 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
               }
             }} />
           : <SlotCard key={draft.id} videoId={video.id} draft={draft} context={slotContext} labels={entityLabels} duration={Number(video.duration_s)}
-            playhead={playhead} canSave={!!assignment} onSeek={seek} onReference={draft.qgroup === "C" ? openReference : undefined}
+            playhead={playhead} canSave={!!assignment} annotationUrl={`/api/drafts/${draft.id}/annotation`} adminReportId={reportWorkspace?.reportId} onSeek={seek} onReference={draft.qgroup === "C" ? openReference : undefined}
+            onPendingChange={reportWorkspace ? reportSavePending : undefined}
             trainingsDone={trained} onTrained={(id) => setTrained((current) => current ? [...current, id] : current)}
             onCleared={(dependentGroups) => {
               const cleared = new Set([draft.qgroup, ...dependentGroups]);
@@ -314,12 +340,17 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
             }}
             onSaved={({ also, ...row }) => slotSaved(draft, [{ ...row, draft_id: draft.id }, ...(also ?? [])])} />)
           : draft.decision ? <DecidedCard key={draft.id} draft={draft} onSeek={seek} /> : <DraftCard key={draft.id} draft={draft} duration={Number(video.duration_s)}
-          playhead={playhead} canSave={!!assignment} onSeek={seek} onSaved={(saved) => {
+          playhead={playhead} canSave={!!assignment} annotationUrl={`/api/drafts/${draft.id}/annotation`} adminReportId={reportWorkspace?.reportId} onSeek={seek} onSaved={(saved) => {
             setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, ...saved } : item));
             setAssignment((current) => current?.status === "pending" ? { ...current, status: "in_progress" } : current);
             setMessage(`Đã lưu câu ${draft.qgroup}.`); setError("");
-          }} onError={setError} />)}
-        {ready && assignment?.status === "completed" ? <button type="button" disabled={busy}
+          }} onError={setError} onPendingChange={reportWorkspace ? reportSavePending : undefined} />)}
+        {reportWorkspace ? <button type="button" disabled={busy || pendingSave || done !== GROUP_CODES.length}
+          onClick={() => { void resolveReport(); }} className={`self-end rounded-md border border-green bg-green px-5 py-2.5 text-sm font-semibold text-black
+            transition-colors hover:bg-green/85 disabled:cursor-not-allowed disabled:border-border-strong disabled:bg-surface-2
+            disabled:text-foreground/60 max-sm:self-stretch ${FOCUS}`}>
+          {busy ? "Đang đóng báo cáo…" : "Lưu và xử lý báo cáo"}
+        </button> : ready && assignment?.status === "completed" ? <button type="button" disabled={busy}
           onClick={() => { void goToNextVideo(); }} className={`self-end rounded-md border border-green bg-green px-5 py-2.5 text-sm font-semibold text-black
             transition-colors hover:bg-green/85 disabled:cursor-not-allowed disabled:border-border-strong disabled:bg-surface-2
             disabled:text-foreground/60 max-sm:self-stretch ${FOCUS}`}>
@@ -335,8 +366,11 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
   </div>;
 }
 
-function DraftCard({ draft, duration, playhead, canSave, onSeek, onSaved, onError }: {
+function DraftCard({ draft, duration, playhead, canSave, annotationUrl, adminReportId, onSeek, onSaved, onError, onPendingChange }: {
   draft: HostedDraft; duration: number; playhead: number; canSave: boolean;
+  annotationUrl?: string;
+  adminReportId?: string;
+  onPendingChange?: (draftId: string, pending: boolean) => void;
   onSeek: (time: number) => void; onSaved: (saved: Partial<HostedDraft>) => void; onError: (message: string) => void;
 }) {
   const [verdict, setVerdict] = useState<Verdict | null>(draft.verdict as Verdict | null);
@@ -386,6 +420,10 @@ function DraftCard({ draft, duration, playhead, canSave, onSeek, onSaved, onErro
     edited_answer: draft.edited_answer, human_keyframes_s: draft.human_keyframes_s.map(Number),
   });
   const dirty = payload !== stored;
+  useEffect(() => {
+    onPendingChange?.(draft.id, dirty || saving || editing);
+    return () => onPendingChange?.(draft.id, false);
+  }, [dirty, editing, onPendingChange, saving]);
   // The parent passes fresh callbacks on every render (several a second while
   // the video plays); through refs they cannot keep restarting the save timer.
   const callbacks = useRef({ onSaved, onError });
@@ -393,13 +431,15 @@ function DraftCard({ draft, duration, playhead, canSave, onSeek, onSaved, onErro
   const save = useCallback(async () => {
     setSaving(true);
     try {
-      callbacks.current.onSaved(await requestJson<Partial<HostedDraft>>(`/api/drafts/${draft.id}/annotation`, JSON.parse(payload)));
+      callbacks.current.onSaved(await requestJson<Partial<HostedDraft>>(annotationUrl ?? `/api/drafts/${draft.id}/annotation`, {
+        ...JSON.parse(payload), ...(adminReportId ? { admin_report_id: adminReportId } : {}),
+      }));
       setFailed(null);
     } catch (cause) {
       setFailed(payload);
       callbacks.current.onError(cause instanceof Error ? cause.message : "Không thể lưu câu trả lời.");
     } finally { setSaving(false); }
-  }, [draft.id, payload]);
+  }, [adminReportId, annotationUrl, draft.id, payload]);
   // Auto-save once the answer is complete. The delay lets a typed note settle
   // and lets a verdict change be followed by its reason before anything is sent;
   // an answer being edited waits for "Xong".

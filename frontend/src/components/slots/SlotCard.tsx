@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { currentVersion } from "@/lib/codebook";
 import type { SlotValue } from "@/lib/codebook/compose";
 import {
@@ -30,14 +30,16 @@ type Saved = SavedSlotRow & { also?: SavedSlotRow[] };
  * refused save keeps every choice. An answer saved with an older codebook
  * opens with what the current one still has and saves with the current one (F-v1).
  */
-export function SlotCard({ videoId, draft, context, labels, duration, playhead, canSave, onSeek, onSaved, onReference,
-  trainingsDone = null, onTrained, onCleared }: {
+export function SlotCard({ videoId, draft, context, labels, duration, playhead, canSave, annotationUrl, onSeek, onSaved, onReference,
+  trainingsDone = null, onTrained, onCleared, adminReportId, onPendingChange }: {
     videoId: string; draft: SlotDraft; context: FormContext; labels: Record<string, string>; duration: number; playhead: number;
-  canSave: boolean; onSeek: (time: number) => void; onSaved: (saved: Saved) => void;
+  canSave: boolean; annotationUrl?: string; onSeek: (time: number) => void; onSaved: (saved: Saved) => void;
   /** Group C: open a reference clip beside the video (features/c-reference-hints). */
   onReference?: (clip: ReferenceClip) => void;
   /** Training ids the caller completed; null when not gated (features/c-training-gate). */
   trainingsDone?: string[] | null; onTrained?: (id: string) => void;
+  adminReportId?: string;
+  onPendingChange?: (draftId: string, pending: boolean) => void;
   onCleared: (dependentGroups: string[]) => void;
 }) {
   const qgroup = draft.qgroup;
@@ -85,6 +87,10 @@ export function SlotCard({ videoId, draft, context, labels, duration, playhead, 
   const stored = edit !== null && edit.trim() && edit.trim() !== sentence ? edit.trim() : sentence;
   const dirty = !savedSlots || !sameSlots(slots, savedSlots) || draft.codebook_version !== version
     || (needsMarks && !sameSlots(marks, savedMarks)) || (stored !== null && stored !== draft.edited_answer);
+  useEffect(() => {
+    onPendingChange?.(draft.id, dirty || saving || clearing);
+    return () => onPendingChange?.(draft.id, false);
+  }, [clearing, dirty, draft.id, onPendingChange, saving]);
 
   function update(item: Field, value: SlotValue | string[] | undefined) {
     if (item.readOnly) return;
@@ -99,9 +105,10 @@ export function SlotCard({ videoId, draft, context, labels, duration, playhead, 
     if (Object.keys(found).length) return;
     setSaving(true);
     try {
-      const saved = await postJson<Saved>(`/api/drafts/${draft.id}/annotation`, "POST", {
+      const saved = await postJson<Saved>(annotationUrl ?? `/api/drafts/${draft.id}/annotation`, "POST", {
         verdict: "SLOTS", codebook_version: version, slots, human_keyframes_s: marks,
         ...(edit !== null && stored !== sentence ? { edited_answer: edit } : {}),
+        ...(adminReportId ? { admin_report_id: adminReportId } : {}),
       });
       if (edit !== null && stored === sentence) setEdit(null);
       // A saved suggestion (R has_aftermath) becomes the form's own state: once
@@ -118,7 +125,8 @@ export function SlotCard({ videoId, draft, context, labels, duration, playhead, 
   async function clearAnswer() {
     setClearing(true); setServerError(null);
     try {
-      const result = await postJson<{ deleted: boolean; dependent_groups: string[] }>(`/api/drafts/${draft.id}/annotation`, "DELETE", {});
+      const result = await postJson<{ deleted: boolean; dependent_groups: string[] }>(annotationUrl ?? `/api/drafts/${draft.id}/annotation`, "DELETE",
+        { ...(adminReportId ? { admin_report_id: adminReportId } : {}) });
       setState(stateFromSlots(qgroup, null, context));
       setTouched(false); setSpan(null); setEdit(null); setEditNotice(null); setTried(false);
       onCleared(result.dependent_groups);
