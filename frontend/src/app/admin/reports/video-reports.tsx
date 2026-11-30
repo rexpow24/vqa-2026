@@ -13,6 +13,7 @@ export type VideoReportRow = {
   id: string; video_id: string; annotator_id: string; reason: Reason; question_group: "S" | "E" | "C" | "R" | "O" | null;
   entity_key: string | null; target_label: string | null; target_cell: string | null; target_index: number | null;
   report_snapshot: Record<string, unknown> | null; final_answer: string | null; vote_summary: string | null; note: string | null;
+  answer_codebook_version: string | null;
   status: Status; created_at: string; resolved_at: string | null; votes: Vote[];
   video: { id: string; seq: number; filename: string } | null;
   annotator: { id: string; name: string | null; email: string | null } | null;
@@ -24,11 +25,37 @@ const reasonLabel: Record<Reason, string> = {
 };
 const statusLabel: Record<Status, string> = { open: "Còn cần xử lý", resolved: "Admin đã chốt", needs_relabel: "Cần gán nhãn lại", dismissed: "Đã đóng", excluded: "Đã loại video" };
 const cellFilterValue = (report: VideoReportRow) => `${report.question_group ?? ""}::${report.target_cell || report.target_label || ""}`;
-const C_CODEBOOK = getCodebook(currentVersion("C") ?? "");
+const reportCodebook = (report: VideoReportRow) => {
+  const version = report.question_group === "C" ? currentVersion("C") : report.answer_codebook_version
+    ?? (report.question_group ? currentVersion(report.question_group) : undefined);
+  return version ? getCodebook(version) : undefined;
+};
+
+function displayOptionLabel(group: string | null, cellId: string, optionId: string, label: string) {
+  const code = group === "C" && cellId === "conflict_type" ? optionId.match(/^conflict_type\.k(\d{1,2})$/i)?.[1] : undefined;
+  return code ? `K${code.padStart(2, "0")} - ${label}` : label;
+}
+
+function answerOptions(report: VideoReportRow) {
+  if (!report.question_group || !report.target_cell) return [];
+  const cell = reportCodebook(report)?.cells.find((item) => item.id === report.target_cell);
+  return (cell?.options ?? []).filter((option) => !option.free_text);
+}
+
+function answerIsMultiple(report: VideoReportRow) {
+  if (!report.question_group || !report.target_cell) return false;
+  return Boolean(reportCodebook(report)?.cells.find((item) => item.id === report.target_cell)?.multiple);
+}
+
+function hasFreeTextFallback(report: VideoReportRow) {
+  if (!report.question_group || !report.target_cell) return false;
+  const cell = reportCodebook(report)?.cells.find((item) => item.id === report.target_cell);
+  return Boolean(cell?.options?.some((option) => option.free_text));
+}
 
 function requiredDependentCells(report: VideoReportRow, answer: string) {
   if (!report.question_group || !report.target_cell) return [];
-  const book = report.question_group === "C" ? C_CODEBOOK : undefined;
+  const book = reportCodebook(report);
   const parent = book?.cells.find((cell) => cell.id === report.target_cell);
   const selected = parent?.options?.find((option) => option.label.trim().toLocaleLowerCase("vi") === answer.trim().toLocaleLowerCase("vi"));
   if (!book || !parent || !selected) return [];
@@ -231,12 +258,39 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
           {report.votes.length ? <ul className="mt-2 flex flex-col gap-1 text-sm">{report.votes.map((vote) => <li key={vote.id} className="rounded bg-background p-2"><strong>{vote.annotator?.name ?? "Annotator"}:</strong> {vote.answer}</li>)}</ul>
             : <p className="mt-2 text-sm text-muted">Chưa có annotator gửi lựa chọn.</p>}
           {report.status === "open" ? <><label className="mt-3 block text-sm font-medium">Đáp án cuối cùng do admin chốt
-            <input value={answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")} maxLength={1000} onChange={(event) => {
+            {answerOptions(report).length > 0 ? <select multiple={answerIsMultiple(report)} value={(() => {
+              const answer = answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "");
+              if (answerIsMultiple(report)) {
+                const labels = answer.split(";").map((label) => label.trim()).filter(Boolean);
+                return answerOptions(report).filter((option) => labels.includes(option.label)).map((option) => option.label);
+              }
+              return answerOptions(report).some((option) => option.label === answer) ? answer
+                : answer && hasFreeTextFallback(report) ? "__other__" : "";
+            })()} onChange={(event) => {
+              const value = answerIsMultiple(report)
+                ? Array.from(event.currentTarget.selectedOptions, (option) => option.value).join("; ")
+                : event.target.value === "__other__" ? "" : event.target.value;
+              setAnswers((current) => ({ ...current, [report.id]: value }));
+              setDependentAnswers((current) => ({ ...current, [report.id]: {} }));
+            }}
+              className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground">
+              <option value="">Chọn đáp án…</option>
+              {answerOptions(report).map((option) => <option key={option.id} value={option.label}>{displayOptionLabel(report.question_group, report.target_cell ?? "", option.id, option.label)}</option>)}
+              {hasFreeTextFallback(report) && <option value="__other__">Khác / cần ghi rõ</option>}
+            </select> : <input value={answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")} maxLength={1000} onChange={(event) => {
               setAnswers((current) => ({ ...current, [report.id]: event.target.value }));
               setDependentAnswers((current) => ({ ...current, [report.id]: {} }));
             }}
-              className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground" placeholder="Nhập đáp án chính thức" />
-          </label>{requiredDependentCells(report, answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")).map(({ cell, options }) => <label key={cell.id} className="mt-3 block text-sm font-medium">{cell.label} (bắt buộc theo đáp án đã chọn)
+              className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground" placeholder="Nhập đáp án chính thức" />}
+          </label>{answerOptions(report).length > 0 && hasFreeTextFallback(report)
+            && (answers[report.id] !== undefined ? !answerOptions(report).some((option) => option.label === answers[report.id]) : !answerOptions(report).some((option) => option.label === (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")))
+            && <label className="mt-2 block text-sm font-medium">Nhập đáp án khác
+              <input value={answers[report.id] ?? ""} maxLength={1000} onChange={(event) => {
+                setAnswers((current) => ({ ...current, [report.id]: event.target.value }));
+                setDependentAnswers((current) => ({ ...current, [report.id]: {} }));
+              }} className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground" placeholder="Nhập đáp án chính thức" />
+            </label>}
+            {requiredDependentCells(report, answers[report.id] ?? (tally(report)[0]?.count > report.votes.length / 2 ? tally(report)[0].answer : "")).map(({ cell, options }) => <label key={cell.id} className="mt-3 block text-sm font-medium">{cell.label} (bắt buộc theo đáp án đã chọn)
             <select value={dependentAnswers[report.id]?.[cell.id] ?? ""} onChange={(event) => setDependentAnswers((current) => ({ ...current, [report.id]: { ...current[report.id], [cell.id]: event.target.value } }))}
               className="mt-1 block w-full max-w-2xl rounded border border-border bg-background px-3 py-2 text-foreground">
               <option value="">Chọn {cell.label.toLocaleLowerCase("vi")}</option>
