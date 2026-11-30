@@ -10,6 +10,11 @@ export type ResolutionCase = {
   my_answer: string | null; options: Option[]; optionLabels: Record<string, string>;
 };
 
+function displayOptionLabel(option: Option): string {
+  const code = option.id.match(/^(?:conflict_type|action)\.k(\d{1,2})(?:\.|$)/i)?.[1];
+  return code ? `K${code.padStart(2, "0")} - ${option.label}` : option.label;
+}
+
 function readable(value: unknown, labels: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => readable(item, labels));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, child]) => [key,
@@ -68,7 +73,7 @@ export function ResolutionQueue({ initialCases }: { initialCases: ResolutionCase
             <select value={answers[item.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [item.id]: event.target.value }))}
               className="mt-1 block w-full max-w-xl rounded border border-border bg-background px-3 py-2 text-foreground">
               <option value="">Chọn đáp án…</option>
-              {item.options.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+              {item.options.map((option) => <option key={option.id} value={option.label}>{displayOptionLabel(option)}</option>)}
               <option value="__other__">Khác / cần ghi rõ</option>
             </select>
           </label>
