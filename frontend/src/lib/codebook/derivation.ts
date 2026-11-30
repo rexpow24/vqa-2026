@@ -85,6 +85,7 @@ function levelRank(level: string): number {
 
 /** The level of a set of O.v2 signs: the highest level among them, or undefined for none. */
 export function outcomeLevel(signIds: string[]): string | undefined {
+  if (signIds.includes("sign.severity_unclear")) return "level.unclear";
   const levels = outcomeSigns().filter((sign) => signIds.includes(sign.id)).map((sign) => sign.level);
   return levels.reduce<string | undefined>((best, level) =>
     best === undefined || levelRank(level) > levelRank(best) ? level : best, undefined);

@@ -3,6 +3,7 @@
 - Câu hỏi chuẩn: Hậu quả va chạm và mức độ hư hỏng quan sát được là gì?
 - Tên thực thể A, B, C lấy từ Nhóm E. Các bên được tự điền từ cặp chủ thể và đối tượng của Nhóm C.
 - C va chạm: chọn mọi dấu hiệu thấy rõ; mức độ tự suy ra là mức cao nhất trong các dấu hiệu đã chọn. C suýt va chạm: hệ thống tự điền "không va chạm".
+- Nếu video bị cắt quá nhiều hoặc thiếu cảnh liên quan để xác định hậu quả, chọn "Không thể xác định mức độ"; không chọn dấu hiệu khác.
 - Không ghi thương tích hay tử vong. Chỉ ghi hậu quả vật lý nhìn thấy.
 - Mức độ tính cho toàn sự kiện: lấy mức cao nhất trong các bên.
 
@@ -12,7 +13,7 @@
 | --- | --- |
 | Suýt va chạm | Tự điền "không va chạm", không cần chọn gì. |
 | Không rõ loại sự kiện (chỉ có ở câu C cũ) | Tự điền "không va chạm", không cần chọn gì. |
-| Va chạm | Chọn mọi dấu hiệu thấy rõ, ít nhất một dấu hiệu; mức độ tự suy ra là mức cao nhất trong các dấu hiệu đã chọn. |
+| Va chạm | Chọn mọi dấu hiệu thấy rõ, ít nhất một dấu hiệu; mức độ tự suy ra là mức cao nhất trong các dấu hiệu đã chọn. Nếu video bị cắt quá nhiều hoặc thiếu cảnh liên quan, chọn "Không thể xác định mức độ" thay vì đoán. |
 
 Suýt va chạm chỉ dùng khi không có thiệt hại; bên né ngã, trượt hoặc chạm thực thể khác thì C là "va chạm" và ghi dấu hiệu theo hậu quả nhìn thấy.
 
@@ -20,8 +21,8 @@ Suýt va chạm chỉ dùng khi không có thiệt hại; bên né ngã, trượ
 
 | Ô | Lựa chọn |
 | --- | --- |
-| 1. Mức độ | không va chạm · va chạm nhẹ · va chạm vừa · va chạm mạnh |
-| 2. Dấu hiệu nhìn thấy rõ | nhiều lựa chọn, mọi dấu hiệu hiện ra, xếp theo mức độ như bảng dưới |
+| 1. Mức độ | không va chạm · va chạm nhẹ · va chạm vừa · va chạm mạnh · không thể xác định mức độ |
+| 2. Dấu hiệu nhìn thấy rõ | chọn mọi dấu hiệu hiện ra, xếp theo mức độ như bảng dưới; "không thể xác định mức độ" chỉ dùng riêng khi không thể đánh giá |
 
 | Mức độ | Dấu hiệu nhìn thấy rõ |
 | --- | --- |
@@ -31,7 +32,8 @@ Suýt va chạm chỉ dùng khi không có thiệt hại; bên né ngã, trượ
 
 Thấy dấu hiệu của nhiều mức thì chọn hết; mức độ là mức cao nhất trong các dấu hiệu đã chọn, annotator không chọn mức độ.
 Chỉ chọn dấu hiệu khi thấy rõ trong video.
-Hậu quả bị cắt hoặc bị che: chọn những gì thấy rõ, không đoán thêm; đã có chạm thì tối thiểu là "va chạm nhẹ".
+Nếu chỉ một phần hậu quả bị che hoặc bị cắt, chọn dấu hiệu nhìn thấy rõ.
+Nếu video bị cắt quá nhiều hoặc không có cảnh liên quan để xác định mức độ, chọn "Không thể xác định mức độ" và không chọn dấu hiệu khác.
 
 ## Định nghĩa dấu hiệu
 

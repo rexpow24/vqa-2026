@@ -139,7 +139,7 @@ export function fields(qgroup: string, state: FormState, context: FormContext): 
       }
       const groups = signLevelLabels();
       out.push(field(book, "level", "outer", { readOnly: true,
-        note: "Tự suy ra: mức cao nhất của các dấu hiệu đã chọn." }),
+        note: "Tự suy ra từ dấu hiệu đã chọn. Chỉ chọn không thể xác định khi video bị cắt nhiều hoặc thiếu cảnh liên quan." }),
       field(book, "signs", "outer", { required: true,
         options: (cellOf(book, "signs").options ?? []).map((item) => ({ ...item, group: groups[item.id] })) }));
       return out;

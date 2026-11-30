@@ -419,6 +419,15 @@ function composeOutcomeSigns(book: Codebook, slots: Slots, context: ComposeConte
     if (!found) throw new ComposeError("unknown_option", `Lựa chọn "${id}" không thuộc ô "${signCell.label}".`);
     return found;
   });
+  if (level.id === "level.unclear") {
+    if (!signs.some((sign) => sign.id === "sign.severity_unclear")) {
+      throw new ComposeError("level_mismatch", "Chọn dấu hiệu không thể xác định mức độ.");
+    }
+    if (signs.length !== 1) {
+      throw new ComposeError("exclusive_sign", "Không thể xác định mức độ không đi cùng dấu hiệu khác.");
+    }
+    return templateText(book, "Không thể xác định mức độ");
+  }
   if (level.id === "level.none") {
     if (signs.length) throw new ComposeError("level_mismatch", `"${level.label}" không đi cùng dấu hiệu nào.`);
     return templateText(book, "Không va chạm");
