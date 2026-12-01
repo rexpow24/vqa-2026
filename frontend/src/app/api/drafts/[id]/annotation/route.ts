@@ -49,7 +49,7 @@ export async function POST(request: Request, context: Context) {
   // Groups that take them store exactly two: [start, end] of the event, start
   // before end (same rule as validate_qa_annotation, 20261112000016_keyframes_start_end.sql).
   const required = needsKeyframes(draft.qgroup);
-  if (verdict === "SLOTS") return saveSlotAnswer(supabase, annotatorId, id, draft, body, Boolean(reportId));
+  if (verdict === "SLOTS") return saveSlotAnswer(supabase, annotatorId, id, draft, body, reportId);
   // A text answer never carries cells (validate_qa_annotation refuses them too).
   if (body.slots !== undefined || body.codebook_version !== undefined) {
     return Response.json({ error: "Câu trả lời dạng chữ không gửi ô.", code: "unexpected_slots" }, { status: 422 });
@@ -189,7 +189,7 @@ function keyframesOf(qgroup: string, value: unknown): number[] | null {
 // (validate_qa_annotation reads the assignment's answer_format); the checks
 // here only give the form a precise message first.
 async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: string, draft: Draft,
-  body: Record<string, unknown>, adminWorkspace = false) {
+  body: Record<string, unknown>, adminWorkspace: string | null = null) {
   const { data: assignment } = await supabase.from("video_assignments").select("answer_format")
     .eq("video_id", draft.video_id).eq("annotator_id", annotatorId).maybeSingle();
   if (assignment?.answer_format !== "slots" || !isSlotGroup(draft.qgroup)) {
@@ -274,8 +274,11 @@ async function saveSlotAnswer(supabase: Client, annotatorId: string, draftId: st
     if (error instanceof ComposeError) return slotError(error.code, error.message);
     throw error;
   }
+  // Row by row, in order, like save_slot_answers: a derived row (O, Prev, R) is
+  // validated against the C saved just before it, which a multi-row upsert hides.
   const result = adminWorkspace
-    ? await supabase.from("qa_annotations").upsert(rows.map((row) => ({ ...row, annotator_id: annotatorId, verdict: "SLOTS" })), { onConflict: "draft_id,annotator_id" })
+    // The RPC checks is_admin() on the caller's own session, so it runs under it, not the service key.
+    ? await (await createClient()).rpc("admin_save_report_slot_answers", { p_report_id: adminWorkspace, rows })
       .select("draft_id,verdict,reason_code,reason_note,edited_answer,slots,codebook_version,human_keyframes_s,annotated_at")
     : await supabase.rpc("save_slot_answers", { rows })
       .select("draft_id,verdict,reason_code,reason_note,edited_answer,slots,codebook_version,human_keyframes_s,annotated_at");

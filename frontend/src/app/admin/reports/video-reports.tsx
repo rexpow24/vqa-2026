@@ -143,7 +143,7 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
 
   async function excludeVideo(report: VideoReportRow) {
     const videoLabel = `#${report.video?.seq ?? "?"} ${report.video?.filename ?? ""}`.trim();
-    if (!window.confirm(`Loại ${videoLabel} khỏi tập gán nhãn? Video sẽ biến mất với tất cả annotator, còn dữ liệu và lịch sử báo cáo vẫn được giữ cho admin.`)) return;
+    if (!window.confirm(`Loại ${videoLabel} khỏi tập gán nhãn? Video sẽ biến mất với tất cả annotator, không còn trong file xuất agreement, và mọi báo cáo đang mở của video sẽ đóng. Dữ liệu và lịch sử báo cáo vẫn được giữ cho admin.`)) return;
     setBusy(report.id); setError(""); setMessage("");
     try {
       const response = await fetch(`/api/admin/video-reports/${report.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -307,9 +307,9 @@ export function VideoReports({ initialReports }: { initialReports: VideoReportRo
             className="mt-1 block w-full max-w-xl rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground" /></label>
           {report.reason !== "cell_conflict" && <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "needs_relabel")} className="rounded bg-accent px-3 py-1.5 text-sm text-white">Cần gán nhãn lại</button>}
           <button type="button" disabled={busy !== null} onClick={() => void closeLegacy(report, "dismissed")} className="rounded border border-amber/70 bg-amber/10 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/20">Đóng báo cáo nhầm</button>
-          {(report.reason === "overcut" || report.reason === "too_difficult") && <button type="button" disabled={busy !== null} onClick={() => void excludeVideo(report)} className="rounded border border-red/60 bg-red/10 px-3 py-1.5 text-sm font-semibold text-red hover:bg-red/20">{busy === report.id ? "Đang loại video…" : "Loại video khỏi tập gán nhãn"}</button>}
+          <button type="button" disabled={busy !== null} onClick={() => void excludeVideo(report)} className="rounded border border-red/60 bg-red/10 px-3 py-1.5 text-sm font-semibold text-red hover:bg-red/20">{busy === report.id ? "Đang loại video…" : "Loại video khỏi tập gán nhãn"}</button>
         </div>}
-        {report.reason !== "cell_conflict" && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
+        {(report.reason !== "cell_conflict" || report.status === "excluded") && report.vote_summary && <p className="mt-3 rounded border border-border bg-background p-2 text-sm">Ghi chú xử lý: {report.vote_summary}</p>}
         {report.video && <Link href={`/annotate/${report.video.id}?format=slots`} className="mt-3 inline-block rounded border border-border px-3 py-1.5 text-sm hover:border-accent">Mở video dạng slots</Link>}
           </div>
         </details>

@@ -258,6 +258,7 @@ test("O.v2 on a collision asks the signs, grouped by level, and derives the leve
     ["sign.overturned", "va chạm mạnh"], ["sign.person_thrown", "va chạm mạnh"],
     ["sign.vehicle_shifted_slightly", "va chạm vừa"],
     ["sign.vehicle_thrown", "va chạm mạnh"], ["sign.major_deformation", "va chạm mạnh"],
+    ["sign.severity_unclear", "không thể xác định mức độ"],
   ]);
   const damaged = fill("O", context, [["outer.signs", { options: ["sign.visible_body_damage", "sign.person_fell", "sign.vehicle_fell"] }]], start);
   assert.deepEqual(outcomeState(damaged, context).cells.level, { option: "level.moderate" });
@@ -304,8 +305,9 @@ test("O.v2 on a collision asks the signs, grouped by level, and derives the leve
   const noCause = { ...TWO, cause: null };
   assert.deepEqual(keys("O", emptyState(), noCause), ["outer.level"]);
   assert.equal(problems("O", emptyState(), noCause)["outer.level"], "Lưu nhóm C trước để hệ thống suy ra mức độ.");
-  assert.ok(!getCodebook(currentVersion("O")!)!.cells.find((cell) => cell.id === "level")!.options!
-    .some((option) => option.id === "level.unclear"));
+  // O.v6: level.unclear exists again, reached only through the sign "không thể xác định mức độ".
+  const unclear = fill("O", context, [["outer.signs", { options: ["sign.severity_unclear"] }]], start);
+  assert.deepEqual(outcomeState(unclear, context).cells.level, { option: "level.unclear" });
 });
 
 test("deriveOutcome reads C: near miss and legacy unclear are none; a collision is the highest level of its signs", () => {
@@ -331,7 +333,8 @@ test("deriveOutcome reads C: near miss and legacy unclear are none; a collision 
 
 test("O.v1 answers report the cells and choices O.v2 dropped", () => {
   const stale = staleChoices("O", "O.v1", { level: { option: "level.unclear" }, parties: [{ entity: "A" }] });
-  assert.deepEqual(stale.cells, { level: "không rõ" });
+  // O.v6 brought an unclear level back ("không thể xác định mức độ"), so level.unclear is not stale.
+  assert.deepEqual(stale.cells, {});
   assert.deepEqual(staleChoices("O", "O.v1", { level: { option: "level.minor" }, sign: { option: "sign.scrape_stationary" } }).removed,
     ["Dấu hiệu nhìn thấy"]);
 });

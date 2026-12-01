@@ -265,7 +265,7 @@ function saveThroughRoute(lead, video, group, slots, extra = {}) {
   });
 }
 
-/** O.v5 accepts the single A that E declares for a one-vehicle K18 event. */
+/** The current O (O.v6) accepts the single A that E declares for a one-vehicle K18 event. */
 async function checkSinglePartyOutcome(lead, video) {
   const oneEntity = [{ key: "A", cells: { type: opt("type.bicycle") } }];
   const eSaved = await request(base, `/api/videos/${video.id}/entities`, lead.cookie, "PUT", {
@@ -275,10 +275,10 @@ async function checkSinglePartyOutcome(lead, video) {
     conflict_type: opt("conflict_type.k18"), action: opt("action.k18.tire_blowout") };
   const cSaved = await saveThroughRoute(lead, video, "C", cause, { codebook_version: "C.v4" });
   const outcome = { parties: [ent("A")], level: opt("level.moderate"), signs: { options: ["sign.vehicle_fell"] } };
-  const oSaved = await saveThroughRoute(lead, video, "O", outcome, { codebook_version: "O.v5" });
+  const oSaved = await saveThroughRoute(lead, video, "O", outcome, { codebook_version: "O.v6" });
   const row = await stored(video.drafts.O, lead.id);
-  check("O.v5-single-party", eSaved.status === 200 && cSaved.status === 200 && oSaved.status === 200
-    && row?.codebook_version === "O.v5" && isDeepStrictEqual(row.slots, outcome)
+  check("O.v6-single-party", eSaved.status === 200 && cSaved.status === 200 && oSaved.status === 200
+    && row?.codebook_version === "O.v6" && isDeepStrictEqual(row.slots, outcome)
     && row.edited_answer === "Xe đạp: xe đổ tại chỗ.",
   "a one-party E and K18 collision save the read-only O answer for A", {
     e: eSaved.status, c: cSaved.status, o: oSaved.status, answer: row?.edited_answer,

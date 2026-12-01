@@ -78,7 +78,7 @@
     {
       "id": "signs",
       "label": "Dấu hiệu nhìn thấy rõ",
-      "required": true,
+      "required": false,
       "multiple": true,
       "note": "Chọn mọi dấu hiệu thấy rõ trong video. Chỉ chọn Không thể xác định mức độ khi video bị cắt quá nhiều hoặc thiếu cảnh liên quan; lựa chọn này không đi cùng dấu hiệu khác.",
       "options": [

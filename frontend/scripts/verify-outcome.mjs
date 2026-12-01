@@ -88,13 +88,13 @@ try {
   const derived = await stored(drafts.O);
   check("saving a near-miss C writes O.v2 'không va chạm' in the same call", nearMiss.status === 200
     && nearMiss.data.also?.some((row) => row.draft_id === drafts.O)
-    && derived?.codebook_version === "O.v2" && isDeepStrictEqual(derived.slots, { level: opt("level.none") })
+    && derived?.codebook_version === "O.v6" && derived.slots.level?.option === "level.none" && !derived.slots.signs
     && derived.edited_answer === NONE_SENTENCE, { status: nearMiss.status, derived });
 
   const collision = await save("C", C_COLLISION);
   const stale = await stored(drafts.O);
   check("changing C to a collision leaves O for the annotator (no signs invented)", collision.status === 200
-    && isDeepStrictEqual(stale.slots, { level: opt("level.none") }), stale);
+    && stale.slots.level?.option === "level.none" && !stale.slots.signs, stale);
   const blocked = await request(base, `/api/videos/${video.id}/complete`, user.cookie, "POST");
   check("completing while O.v2 contradicts C is refused", blocked.status === 422 && blocked.data?.code === "outcome_conflict", blocked);
 
@@ -108,12 +108,12 @@ try {
   const ticked = await save("O", { level: opt("level.minor"), parties: [ent("B"), ent("A")],
     signs: { options: ["sign.person_thrown", "sign.person_fell", "sign.overturned"] } }, "O.v1");
   const answer = await stored(drafts.O);
-  check("O stores the highest sign level and every sign, in codebook order, as O.v2 whatever level and version the client sent",
-    ticked.status === 200 && answer.codebook_version === "O.v2" && isDeepStrictEqual(answer.slots, {
+  check("O stores the highest sign level and every sign, in codebook order, as the current O whatever level and version the client sent",
+    ticked.status === 200 && answer.codebook_version === "O.v6" && isDeepStrictEqual(answer.slots, {
       level: opt("level.severe"), signs: { options: ["sign.person_fell", "sign.overturned", "sign.person_thrown"] },
-      parties: [ent("B"), ent("A")],
+      parties: [ent("A"), ent("B")], // O.v6 fills parties from E (read-only), A then B
     }) && answer.edited_answer
-      === "Xe máy màu đỏ và xe ô tô (có camera hành trình) va chạm mạnh, người ngã tại chỗ, bị lật, người bị hất văng khỏi xe.",
+      === "Xe ô tô (có camera hành trình) và xe máy màu đỏ va chạm mạnh, người ngã tại chỗ, bị lật, người bị hất văng khỏi xe.",
     { status: ticked.status, data: ticked.data, answer });
   const allowed = await request(base, `/api/videos/${video.id}/complete`, user.cookie, "POST");
   check("once O agrees with C, completion is not refused for O", allowed.data?.code !== "outcome_conflict", allowed);
@@ -123,14 +123,14 @@ try {
   const back = await save("C", C_NEAR_MISS);
   const backO = await stored(drafts.O);
   check("C back to a near miss re-derives O as 'không va chạm'", back.status === 200
-    && isDeepStrictEqual(backO.slots, { level: opt("level.none") }), backO);
+    && backO.slots.level?.option === "level.none" && !backO.slots.signs, backO);
 
   must(await privileged.from("qa_annotations").delete().eq("draft_id", drafts.O).eq("annotator_id", userId));
   const synced = await request(base, `/api/videos/${video.id}/derive-prev`, user.cookie, "POST");
   const syncedO = await stored(drafts.O);
   check("page sync writes O for a C saved before O existed", synced.status === 200
     && synced.data.rows?.some((row) => row.draft_id === drafts.O)
-    && isDeepStrictEqual(syncedO?.slots, { level: opt("level.none") }), { synced, syncedO });
+    && syncedO?.slots.level?.option === "level.none" && !syncedO.slots.signs, { synced, syncedO });
 
   const legacy = await privileged.from("qa_annotations").upsert({ draft_id: drafts.O, annotator_id: userId, verdict: "SLOTS",
     codebook_version: "O.v1", slots: { level: opt("level.unclear") }, edited_answer: "Không thể xác định.", human_keyframes_s: [] },
@@ -164,8 +164,8 @@ try {
   const body = await save("O", { level: opt("level.moderate"), signs: { options: ["sign.visible_body_damage"] } });
   const bodyO = await stored(drafts.O);
   check("the car body-damage sign alone is stored as 'va chạm vừa'", body.status === 200 && isDeepStrictEqual(bodyO?.slots, {
-    level: opt("level.moderate"), signs: { options: ["sign.visible_body_damage"] }, parties: [ent("B"), ent("A")],
-  }) && bodyO.edited_answer === "Xe máy màu đỏ và xe ô tô (có camera hành trình) va chạm vừa, có hư hỏng nhìn thấy được ở thân xe (ô tô).",
+    level: opt("level.moderate"), signs: { options: ["sign.visible_body_damage"] }, parties: [ent("A"), ent("B")],
+  }) && bodyO.edited_answer === "Xe ô tô (có camera hành trình) và xe máy màu đỏ va chạm vừa, có hư hỏng nhìn thấy được ở thân xe (ô tô).",
   { status: body.status, data: body.data, bodyO });
 } finally {
   if (userId) {

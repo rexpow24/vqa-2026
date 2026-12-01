@@ -210,7 +210,10 @@ test("O.v2 lists the chosen level and the visible signs of that level, with a fi
   assert.equal(compose("O", { level: o("level.none") }), "Không quan sát thấy va chạm hoặc hư hỏng phương tiện.");
   // "không đánh giá" was merged into "không va chạm".
   assert.throws(() => compose("O", { level: o("level.not_assessed") }), { code: "unknown_option" });
-  assert.throws(() => compose("O", { level: o("level.unclear") }), { code: "unknown_option" });
+  // O.v6: "không thể xác định mức độ" is its own sign and level, never with another sign.
+  assert.throws(() => compose("O", { level: o("level.unclear") }), { code: "level_mismatch" });
+  assert.equal(compose("O", { level: o("level.unclear"), signs: signs("sign.severity_unclear") }),
+    "Không thể xác định mức độ va chạm vì video bị cắt quá nhiều hoặc không có cảnh liên quan.");
   assert.throws(() => compose("O", { level: o("level.minor"), signs: signs("sign.overturned") }), { code: "level_mismatch" });
   assert.throws(() => compose("O", { level: o("level.severe") }), { code: "missing_cell" });
   assert.throws(() => compose("O", { level: o("level.none"), signs: signs("sign.person_fell") }), { code: "level_mismatch" });
