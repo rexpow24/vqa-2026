@@ -56,5 +56,7 @@ Pass the same two answers to both scripts; each report prints them in its header
 
 ### Reporting
 
-- State for both: source CSV, included annotators, excluded cells, number of completed rows and annotators, bootstrap unit (video), draws and seed.
+- Report the three measures in this order, each in its own table: (1) alpha per cell (`agreement_krippendorff.py`, `per_field.csv`), (2) pooled-cell alpha (`agreement_alpha_kappa.py`, exploratory), (3) whole-answer alpha (`agreement_krippendorff.py`, `whole_group.csv`).
+- Never write an annotator's name in any report, table, file or chat summary of agreement; say "N annotators" or use anonymous codes. The scripts print only the number of excluded annotators.
+- State for both: source CSV, number of included annotators, excluded cells, number of completed rows and annotators, bootstrap unit (video), draws and seed.
 - Alpha n/a means too little label variation or too few videos to estimate.

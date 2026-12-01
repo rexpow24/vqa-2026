@@ -134,7 +134,7 @@ def run(source: Path, out: Path, excluded: list[str], draws: int, seed: int, exc
         f"Nguồn: `{source}`.",
         f"Dùng {len(frame)} câu trả lời hoàn thành của {frame['annotator_id'].nunique()} người.",
         f"Bootstrap {draws} lần theo video, seed={seed}.",
-        f"Loại annotator: {', '.join(excluded) or 'không'}; loại ô: {', '.join(excluded_fields) or 'không'}.",
+        f"Loại annotator: {len(excluded) or 'không'}; loại ô: {', '.join(excluded_fields) or 'không'}.",
         entity_note, "",
         "Video còn ít nhất 2 người được tính, kể cả video thiếu một người.",
         "Alpha n/a nghĩa là không có đủ biến thiên nhãn để ước lượng.", "",
