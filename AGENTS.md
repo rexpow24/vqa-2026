@@ -20,9 +20,15 @@
 Input is the admin export `GET /api/admin/answers/export?scope=agreement` (`answers_export`); archived (excluded) videos are not in it.
 Whenever asked to run agreement, run both scripts below on the same CSV with the same exclusions, and report both.
 
+**Mandatory before running either script: ask the user, and wait for the answer.**
+1. Which annotators to include (list the names found in the CSV; anyone not included goes to `--exclude-annotators`).
+2. Whether to exclude any cells (`--exclude-fields GROUP.cell ...`, e.g. `C.action O.signs`; list the cells of each group found in the CSV).
+Never assume "everyone, every cell" because the user did not mention exclusions; ask every run, even if a previous run used some choice.
+Pass the same two answers to both scripts; each report prints them in its header.
+
 ### 1. Per cell and whole answer (primary): `scripts/agreement_krippendorff.py`
 
-- Command: `python scripts/agreement_krippendorff.py <csv> [--exclude-annotators NAME_OR_ID ...] [--boot 1000] [--seed 0] [--out reports/agreement-krippendorff]`.
+- Command: `python scripts/agreement_krippendorff.py <csv> [--exclude-annotators NAME_OR_ID ...] [--exclude-fields GROUP.cell ...] [--boot 1000] [--seed 0] [--out reports/agreement-krippendorff]`.
 - Keeps only `assignment_status = completed` rows, drops excluded annotators, then maps entity letters by E identity (`entity_match.apply_entity_match(..., "identity")`).
 - Groups: S, E, C, O, R, Attr, Prev; each codebook version is analysed separately.
 - Unit = one question (`video_id`, `draft_id`); a unit counts when at least 2 annotators answered it, so videos with a missing annotator stay in.
@@ -34,8 +40,7 @@ Whenever asked to run agreement, run both scripts below on the same CSV with the
 
 ### 2. Pooled fields (exploratory): `scripts/agreement_alpha_kappa.py`
 
-- Command: `python scripts/agreement_alpha_kappa.py [<csv>] [--boot 1000] [--seed 0] [--out reports/answers-agreement]`.
-- No `--exclude-annotators`: filter the CSV first so both reports use the same rows.
+- Command: `python scripts/agreement_alpha_kappa.py [<csv>] [--exclude-annotators NAME_OR_ID ...] [--exclude-fields GROUP.cell ...] [--boot 1000] [--seed 0] [--out reports/answers-agreement]`.
 - Keeps completed rows and maps entities by identity, like script 1; the group list still contains V.
 - Panels of exactly 4 annotators: every 4-person combination of the group's roster; a unit counts only if all 4 answered it.
 - Pooled-field alpha: every non-optional cell of the group goes into one alpha, values prefixed by the field name, so different variables share one category space.
@@ -43,7 +48,13 @@ Whenever asked to run agreement, run both scripts below on the same CSV with the
 - Each figure is the mean alpha over panels; CI is a 95% percentile bootstrap over videos (seed for fields, seed+1 for whole answers); fewer than 3 videos gives n/a.
 - This pooled number is not a reliability measure for any field or group; report it only as exploratory, next to script 1.
 
+### Exclusions
+
+- `--exclude-annotators` matches name or id, case-insensitive; an unknown name stops the script.
+- `--exclude-fields` removes a top-level cell of a group before anything is computed, so it disappears from per-field alpha, from pooled alpha, and from the whole-answer tuple; an invalid `GROUP.cell` stops the script.
+- On Windows set `PYTHONIOENCODING=utf-8`, otherwise printing the Vietnamese report fails after the files are written.
+
 ### Reporting
 
-- State for both: source CSV, exclusions, number of completed rows and annotators, bootstrap unit (video), draws and seed.
+- State for both: source CSV, included annotators, excluded cells, number of completed rows and annotators, bootstrap unit (video), draws and seed.
 - Alpha n/a means too little label variation or too few videos to estimate.

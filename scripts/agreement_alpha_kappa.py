@@ -76,6 +76,39 @@ def flatten_fields(node, prefix="", entity=()):
     return found
 
 
+def parse_excluded_fields(specs):
+    """`GROUP.cell` specs (e.g. `C.action`) as {group: {cell}}; refuses anything else."""
+    excluded = defaultdict(set)
+    for spec in specs:
+        group, _, cell = spec.partition(".")
+        if group not in GROUPS or not cell:
+            raise ValueError(f"Field must be GROUP.cell with GROUP in {', '.join(GROUPS)}: {spec}")
+        excluded[group].add(cell)
+    return dict(excluded)
+
+
+def drop_cells(slots, group, excluded):
+    """The slots JSON without the excluded top-level cells of this group."""
+    cells = excluded.get(group)
+    if not cells or not slots:
+        return slots
+    parsed = json.loads(slots)
+    return json.dumps({key: value for key, value in parsed.items() if key not in cells}, ensure_ascii=False)
+
+
+def filter_annotators(frame, excluded):
+    """Drop rows of the named annotators (name or id, case-insensitive); unknown names are an error."""
+    requested = {value.strip().casefold() for value in excluded}
+    if not requested:
+        return frame
+    known = {value.casefold() for column in ("annotator_id", "annotator_name") for value in frame[column].astype(str)}
+    unknown = requested - known
+    if unknown:
+        raise ValueError(f"Annotator not in CSV: {', '.join(sorted(unknown))}")
+    return frame[~frame["annotator_id"].str.casefold().isin(requested)
+                 & ~frame["annotator_name"].str.casefold().isin(requested)].copy()
+
+
 def alpha(units):
     values = [value for unit in units for value in unit]
     if not units or len(set(values)) < 2:
@@ -112,9 +145,11 @@ def fmt(value):
     return "n/a" if not math.isfinite(value) else f"{value:.3f}".replace(".", ",")
 
 
-def run(source: Path, out: Path, draws: int, seed: int):
+def run(source: Path, out: Path, draws: int, seed: int, excluded_annotators=(), excluded_fields=()):
     with source.open(encoding="utf-8-sig", newline="") as handle:
         frame = pd.DataFrame(csv.DictReader(handle)).fillna("")
+    frame = filter_annotators(frame, excluded_annotators)
+    dropped = parse_excluded_fields(excluded_fields)
     frame, _entity_note = apply_entity_match(frame, "identity", False)
     rows = frame.to_dict("records")
     completed = [row for row in rows if row.get("assignment_status", "completed") == "completed"]
@@ -134,6 +169,7 @@ def run(source: Path, out: Path, draws: int, seed: int):
         version = row.get("codebook_version", "")
         if not row.get("slots"):
             continue
+        row["slots"] = drop_cells(row["slots"], group, dropped)
         tuples[(group, version)][unit][ann] = slot_signature(row["slots"], version)
         try:
             parsed = json.loads(row["slots"])
@@ -193,6 +229,7 @@ def run(source: Path, out: Path, draws: int, seed: int):
         "CẢNH BÁO: Alpha ô gộp ở đây chỉ để đối chiếu cách cũ, không phải alpha độ tin cậy của từng ô hay cả nhóm.",
         "Script này bỏ video thiếu người; dùng `agreement_krippendorff.py` cho kết quả chính thức theo từng ô và cả bộ ô.", "",
         f"- Video: {seq_range}",
+        f"- Loại annotator: {', '.join(excluded_annotators) or 'không'}; loại ô: {', '.join(excluded_fields) or 'không'}.",
         f"- Dữ liệu: {len(rows)} dòng, {len(completed)} hoàn thành; loại {len(rows)-len(completed)} dòng chưa hoàn thành.",
         f"- 4 người: trung bình trên mọi tổ hợp 4 người có thể chọn; CI 95% bootstrap theo video ({draws:,} lần).",
         "- α ô gộp: gom các ô theo nhóm, vẫn giữ tên từng ô; α nguyên bộ: so khớp cả câu trả lời cấu trúc.",
@@ -223,10 +260,12 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("reports/answers-agreement"))
     parser.add_argument("--boot", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--exclude-annotators", nargs="+", default=[])
+    parser.add_argument("--exclude-fields", nargs="+", default=[], help="GROUP.cell, e.g. C.action O.signs")
     args = parser.parse_args()
     if args.boot < 1:
         parser.error("--boot must be >= 1")
-    run(args.source, args.out, args.boot, args.seed)
+    run(args.source, args.out, args.boot, args.seed, args.exclude_annotators, args.exclude_fields)
 
 
 if __name__ == "__main__":

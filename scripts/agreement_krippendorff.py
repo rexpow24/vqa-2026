@@ -19,11 +19,11 @@ import numpy as np
 import pandas as pd
 
 try:
-    from scripts.agreement_alpha_kappa import flatten_fields
+    from scripts.agreement_alpha_kappa import drop_cells, flatten_fields, parse_excluded_fields
     from scripts.entity_match import apply_entity_match
     from scripts.iaa_round import kripp_alpha, nominal, slot_signature
 except ImportError:
-    from agreement_alpha_kappa import flatten_fields
+    from agreement_alpha_kappa import drop_cells, flatten_fields, parse_excluded_fields
     from entity_match import apply_entity_match
     from iaa_round import kripp_alpha, nominal, slot_signature
 
@@ -65,7 +65,8 @@ def format_alpha(value):
     return "n/a" if not math.isfinite(value) else f"{value:.3f}"
 
 
-def run(source: Path, out: Path, excluded: list[str], draws: int, seed: int):
+def run(source: Path, out: Path, excluded: list[str], draws: int, seed: int, excluded_fields=()):
+    dropped = parse_excluded_fields(excluded_fields)
     frame = pd.read_csv(source, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     requested = {value.strip().casefold() for value in excluded}
     known = {
@@ -93,7 +94,7 @@ def run(source: Path, out: Path, excluded: list[str], draws: int, seed: int):
         unit = (row["video_id"], row["draft_id"])
         ann = row["annotator_id"]
         roster[(group, version)].add(ann)
-        signature = slot_signature(row["slots"], version)
+        signature = slot_signature(drop_cells(row["slots"], group, dropped), version)
         whole[(group, version)][unit][ann] = signature
         for field, value in flatten_fields(json.loads(signature)):
             if "@" not in field:
@@ -133,6 +134,7 @@ def run(source: Path, out: Path, excluded: list[str], draws: int, seed: int):
         f"Nguồn: `{source}`.",
         f"Dùng {len(frame)} câu trả lời hoàn thành của {frame['annotator_id'].nunique()} người.",
         f"Bootstrap {draws} lần theo video, seed={seed}.",
+        f"Loại annotator: {', '.join(excluded) or 'không'}; loại ô: {', '.join(excluded_fields) or 'không'}.",
         entity_note, "",
         "Video còn ít nhất 2 người được tính, kể cả video thiếu một người.",
         "Alpha n/a nghĩa là không có đủ biến thiên nhãn để ước lượng.", "",
@@ -166,10 +168,11 @@ def main():
     parser.add_argument("--exclude-annotators", nargs="+", default=[])
     parser.add_argument("--boot", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--exclude-fields", nargs="+", default=[], help="GROUP.cell, e.g. C.action O.signs")
     args = parser.parse_args()
     if args.boot < 1:
         parser.error("--boot must be >= 1")
-    run(args.source, args.out, args.exclude_annotators, args.boot, args.seed)
+    run(args.source, args.out, args.exclude_annotators, args.boot, args.seed, args.exclude_fields)
 
 
 if __name__ == "__main__":
