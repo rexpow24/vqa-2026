@@ -1,5 +1,10 @@
 -- Correct K02 in place across C versions without introducing a new version.
 -- Normalize current answers first; revision history remains an audit of what was entered.
+-- The normal answer trigger rejects edits to archived videos and adjudicated answers.
+-- This data correction must cover those rows too, without creating a new annotator revision.
+alter table public.qa_annotations disable trigger validate_qa_annotation_trigger;
+alter table public.qa_annotations disable trigger record_qa_annotation_revision_trigger;
+
 update public.qa_annotations q
 set slots = case
     when q.slots->'action'->>'option' = 'action.k02.sudden_stop'
@@ -11,12 +16,16 @@ set slots = case
           else party end order by position)
       from jsonb_array_elements(q.slots->'parties') with ordinality as parties(party, position)
     )) end,
-    edited_answer = replace(q.edited_answer, 'dừng đột ngột', 'phanh gấp')
+    edited_answer = replace(replace(q.edited_answer, 'dừng đột ngột', 'phanh gấp'),
+      'Dừng đột ngột', 'Phanh gấp')
 where q.codebook_version in ('C.v1', 'C.v2', 'C.v3', 'C.v4', 'C.v5', 'C.v6')
   and q.slots->'conflict_type'->>'option' = 'conflict_type.k02'
   and (q.slots->'action'->>'option' = 'action.k02.sudden_stop'
     or exists (select 1 from jsonb_array_elements(coalesce(q.slots->'parties', '[]'::jsonb)) as item(value)
                where item.value->'action'->>'option' = 'action.k02.sudden_stop'));
+
+alter table public.qa_annotations enable trigger record_qa_annotation_revision_trigger;
+alter table public.qa_annotations enable trigger validate_qa_annotation_trigger;
 
 update public.codebook_versions c
 set content = jsonb_set(c.content, '{cells}', (
