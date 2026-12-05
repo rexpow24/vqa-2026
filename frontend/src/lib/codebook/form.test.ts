@@ -59,6 +59,11 @@ test("current rule codebooks retain C object and drop unclear C event", () => {
 });
 
 test("K02 hides action and stores phanh gấp automatically", () => {
+  for (let version = 1; version <= 6; version++) {
+    const book = getCodebook(`C.v${version}`)!;
+    assert.ok(!book.cells.find((cell) => cell.id === "action")!.options!.some((option) =>
+      option.id === "action.k02.sudden_stop"));
+  }
   const state = fill("C", TWO, [["outer.event_type", { option: "event_type.collision" }],
     ["outer.conflict_type", { option: "conflict_type.k02" }], ["outer.subject", { entity: "B" }]]);
   assert.ok(!keys("C", state, TWO).includes("outer.action"));

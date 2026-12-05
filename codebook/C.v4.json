@@ -226,11 +226,6 @@
           "parent": "conflict_type.k02"
         },
         {
-          "id": "action.k02.sudden_stop",
-          "label": "dừng đột ngột",
-          "parent": "conflict_type.k02"
-        },
-        {
           "id": "action.k03.no_slowdown",
           "label": "không giảm tốc",
           "parent": "conflict_type.k03"
