@@ -60,7 +60,7 @@ Ví dụ thật từ nhóm agreement (mô tả lấy từ câu trả lời của
 | Mã | Nhóm | Kiểu | Quan hệ (tự điền) | Hành động |
 | --- | --- | --- | --- | --- |
 | K01 | Cùng chiều, phía trước | Xe phía trước dừng hoặc đứng yên | tiến sát phía sau | không giảm tốc · tăng tốc |
-| K02 | Cùng chiều, phía trước | Xe phía trước phanh, giảm tốc | ở ngay phía trước | phanh gấp · dừng đột ngột |
+| K02 | Cùng chiều, phía trước | Xe phía trước phanh, giảm tốc | ở ngay phía trước | phanh gấp (tự điền khi chọn K02) |
 | K03 | Cùng chiều, phía trước | Tiến sát xe phía trước chạy chậm | tiến sát phía sau | không giảm tốc · tăng tốc |
 | K04 | Cùng chiều, bên cạnh | Chuyển làn, nhập làn | đi vào đường đi của | chuyển sang làn bên trái · chuyển sang làn bên phải |
 | K05 | Cùng chiều, bên cạnh | Vượt, len giữa các xe | tiến sát bên hông | vượt bên trái · vượt bên phải · len giữa |

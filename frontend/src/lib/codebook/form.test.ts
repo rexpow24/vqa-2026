@@ -58,6 +58,16 @@ test("current rule codebooks retain C object and drop unclear C event", () => {
       && option.label === "người trên xe bước xuống"));
 });
 
+test("K02 hides action and stores phanh gấp automatically", () => {
+  const state = fill("C", TWO, [["outer.event_type", { option: "event_type.collision" }],
+    ["outer.conflict_type", { option: "conflict_type.k02" }], ["outer.subject", { entity: "B" }]]);
+  assert.ok(!keys("C", state, TWO).includes("outer.action"));
+  assert.deepEqual(problems("C", state, TWO), {});
+  const slots = buildSlots("C", state, TWO);
+  assert.deepEqual(slots.action, { option: "action.k02.hard_brake" });
+  assert.match(preview("C", slots, TWO)!, /phanh gấp/);
+});
+
 test("V is absent from new work and Prev.v4 is inferred from C", () => {
   assert.deepEqual(GROUP_CODES, ["S", "E", "N", "C", "O", "R", "Attr", "Prev"]);
   assert.equal(currentVersion("Prev"), "Prev.v4");

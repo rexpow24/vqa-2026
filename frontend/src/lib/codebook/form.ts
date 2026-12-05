@@ -165,13 +165,13 @@ export function fields(qgroup: string, state: FormState, context: FormContext): 
       const actions = childOptions(book, "action", optionOf(cells.conflict_type));
       const role = subjectRoleLabel(optionOf(cells.conflict_type));
       out.push(field(book, "event_type", "outer"), field(book, "conflict_type", "outer"));
-      if (!both && actions.length) out.push(field(book, "action", "outer", { options: actions }));
+      if (!both && actions.length && optionOf(cells.conflict_type) !== "conflict_type.k02") out.push(field(book, "action", "outer", { options: actions }));
       out.push(field(book, "subject", "outer", { entities: keys, ...(role ? { label: role } : {}) }));
       if (both) {
         for (const index of [0, 1]) {
           out.push({ ...field(book, "subject", index, { kind: "party", key: `${index}.party`, cellId: "party",
             label: "Chọn bên", required: true, options: [], entities: keys }) });
-          if (actions.length) out.push(field(book, "action", index, { options: actions }));
+          if (actions.length && optionOf(cells.conflict_type) !== "conflict_type.k02") out.push(field(book, "action", index, { options: actions }));
         }
         return out;
       }
@@ -291,6 +291,11 @@ export function buildSlots(qgroup: string, given: FormState, context: FormContex
     }
   }
   if (qgroup === "O") slots.parties = outcomePartyKeysOf(context).map((key) => ({ entity: key }));
+  if (qgroup === "C" && (slots.conflict_type as SlotValue | undefined)?.option === "conflict_type.k02") {
+    if ((slots.subject as SlotValue | undefined)?.option === "subject.both") {
+      for (const party of slots.parties as Slots[] ?? []) party.action = { option: "action.k02.hard_brake" };
+    } else slots.action = { option: "action.k02.hard_brake" };
+  }
   // An additional actor without a selected behavior is not an annotation.
   // Keep the optional actor choice in the in-memory form, but do not persist it alone.
   if (qgroup === "V" && slots.additional_violator && !slots.additional_behavior) delete slots.additional_violator;
