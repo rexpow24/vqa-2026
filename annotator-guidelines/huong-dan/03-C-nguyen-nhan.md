@@ -69,7 +69,7 @@ Ví dụ thật từ nhóm agreement (mô tả lấy từ câu trả lời của
 | K08 | Ngược chiều | Lấn sang phần đường ngược chiều | đi đối đầu với | lấn khi vượt · lấn khi vào cua · lấn khi đi thẳng |
 | K09 | Ngược chiều | Đi ngược chiều trên làn của người khác | đi đối đầu với | đi thẳng ngược chiều |
 | K10 | Ngược chiều | Rẽ trái hoặc quay đầu cắt đầu xe ngược chiều | cắt ngang phía trước | rẽ trái · quay đầu |
-| K11 | Cắt ngang | Hai hướng cắt nhau tại giao lộ, cùng đi thẳng | cắt ngang phía trước | từ trái sang phải · từ phải sang trái |
+| K11 | Cắt ngang | Hai hướng cắt nhau tại giao lộ, cùng đi thẳng | cắt ngang phía trước | từ trái sang phải · từ phải sang trái · đi thẳng |
 | K12 | Cắt ngang | Ra từ đường nhánh, hẻm, bãi xe | đi vào đường đi của | ra từ bên trái · ra từ bên phải |
 | K13 | Cắt ngang | Quay đầu giữa đường | cắt ngang phía trước | quay đầu sang trái · quay đầu sang phải |
 | K14 | Cắt ngang | Băng ngang đường giữa đoạn | cắt ngang phía trước | từ trái sang phải · từ phải sang trái |

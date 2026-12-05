@@ -205,6 +205,28 @@ test("C \"cả hai bên\" gives one action per party, fills the two parties and 
   assert.deepEqual(problems("C", state, TWO), {});
 });
 
+test("K11 offers đi thẳng for an ego-view subject and stores the chosen action", () => {
+  for (let version = 1; version <= 6; version++) {
+    assert.ok(getCodebook(`C.v${version}`)!.cells.find((cell) => cell.id === "action")!.options!
+      .some((option) => option.id === "action.k11.straight" && option.parent === "conflict_type.k11"));
+  }
+  const before = fill("C", TWO, [["outer.event_type", { option: "event_type.collision" }],
+    ["outer.conflict_type", { option: "conflict_type.k11" }]]);
+  const action = fields("C", before, TWO).find((item) => item.key === "outer.action")!;
+  assert.ok(action.options.some((option) => option.id === "action.k11.straight" && option.label === "đi thẳng"));
+  const state = fill("C", TWO, [["outer.action", { option: "action.k11.straight" }],
+    ["outer.subject", { entity: "A" }]], before);
+  assert.deepEqual(buildSlots("C", state, TWO).action, { option: "action.k11.straight" });
+  assert.match(preview("C", buildSlots("C", state, TWO), TWO)!, /^Xe ô tô .* đi thẳng,/);
+  const both = fill("C", TWO, [["outer.event_type", { option: "event_type.collision" }],
+    ["outer.conflict_type", { option: "conflict_type.k11" }],
+    ["outer.subject", { option: "subject.both" }],
+    ["0.action", { option: "action.k11.straight" }],
+    ["1.action", { option: "action.k11.straight" }]]);
+  assert.deepEqual((buildSlots("C", both, TWO).parties as { action: { option: string } }[])
+    .map((party) => party.action.option), ["action.k11.straight", "action.k11.straight"]);
+});
+
 test("C asks the conflict type and action before the subject (features/c-role-question)", () => {
   assert.deepEqual(keys("C", emptyState(), TWO), ["outer.event_type", "outer.conflict_type", "outer.subject", "outer.object"]);
   const state = fill("C", TWO, [["outer.event_type", { option: "event_type.collision" }],

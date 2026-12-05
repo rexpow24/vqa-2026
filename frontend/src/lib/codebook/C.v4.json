@@ -321,6 +321,11 @@
           "parent": "conflict_type.k11"
         },
         {
+          "id": "action.k11.straight",
+          "label": "đi thẳng",
+          "parent": "conflict_type.k11"
+        },
+        {
           "id": "action.k12.exit_from_left",
           "label": "ra từ bên trái",
           "parent": "conflict_type.k12"
