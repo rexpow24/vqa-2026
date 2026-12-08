@@ -217,7 +217,7 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
       if (next.next_video_id) {
         router.push(`/annotate/${next.next_video_id}`);
       } else {
-        setNextFeedback("Không còn video nào đang chờ bạn gán nhãn.");
+        setNextFeedback("Không có video được giao nào khác để mở.");
       }
     } catch (cause) { setNextFeedback(cause instanceof Error ? cause.message : "Không thể tìm video kế tiếp."); }
     finally { setBusy(false); }
