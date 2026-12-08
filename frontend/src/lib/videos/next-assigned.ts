@@ -9,6 +9,7 @@ export async function nextAssignedVideoAfter(supabase: Supabase, annotatorId: st
     .select("seq").eq("id", currentVideoId).maybeSingle();
   if (currentError) throw new Error(currentError.message);
   if (!current) throw new Error("Không tìm thấy video hiện tại.");
+  const currentSeq = current.seq;
 
   // Filter through the assignment relation in the database. Fetching every
   // assignment first silently loses videos beyond the API's row limit.
@@ -19,7 +20,7 @@ export async function nextAssignedVideoAfter(supabase: Supabase, annotatorId: st
       .eq("video_assignments.annotator_id", annotatorId)
       .order("seq", { ascending: true }).limit(1);
     if (unfinishedOnly) query = query.neq("video_assignments.status", "completed");
-    query = afterCurrent ? query.gt("seq", current.seq) : query.neq("id", currentVideoId);
+    query = afterCurrent ? query.gt("seq", currentSeq) : query.neq("id", currentVideoId);
     const { data, error } = await query.maybeSingle();
     if (error) throw new Error(error.message);
     return data;
