@@ -85,6 +85,7 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
   const [pendingSaves, setPendingSaves] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [nextFeedback, setNextFeedback] = useState("");
   const derivedSyncVideo = useRef("");
   // Group C reference clip shown beside the video (features/c-reference-hints).
   const [reference, setReference] = useState<ReferenceClip | null>(null);
@@ -208,7 +209,7 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
     finally { setBusy(false); }
   }
   async function goToNextVideo() {
-    setBusy(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setMessage(""); setNextFeedback("");
     try {
       const response = await fetch(`/api/videos/next?after_video_id=${encodeURIComponent(video.id)}`, { cache: "no-store" });
       const next = await response.json() as { next_video_id?: string | null; next_filename?: string | null; error?: string };
@@ -216,9 +217,9 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
       if (next.next_video_id) {
         router.push(`/annotate/${next.next_video_id}`);
       } else {
-        setMessage("Không còn video nào đang chờ bạn gán nhãn.");
+        setNextFeedback("Không còn video nào đang chờ bạn gán nhãn.");
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể tìm video kế tiếp."); }
+    } catch (cause) { setNextFeedback(cause instanceof Error ? cause.message : "Không thể tìm video kế tiếp."); }
     finally { setBusy(false); }
   }
   async function resolveReport() {
@@ -350,12 +351,15 @@ export function HostedLabeling({ video, initialAssignment, initialLabel, initial
             transition-colors hover:bg-green/85 disabled:cursor-not-allowed disabled:border-border-strong disabled:bg-surface-2
             disabled:text-foreground/60 max-sm:self-stretch ${FOCUS}`}>
           {busy ? "Đang đóng báo cáo…" : "Lưu và xử lý báo cáo"}
-        </button> : ready && assignment?.status === "completed" ? <button type="button" disabled={busy}
+        </button> : ready && assignment?.status === "completed" ? <div className="flex flex-col items-end gap-2 self-end">
+          <button type="button" disabled={busy}
           onClick={() => { void goToNextVideo(); }} className={`self-end rounded-md border border-green bg-green px-5 py-2.5 text-sm font-semibold text-black
             transition-colors hover:bg-green/85 disabled:cursor-not-allowed disabled:border-border-strong disabled:bg-surface-2
             disabled:text-foreground/60 max-sm:self-stretch ${FOCUS}`}>
           {busy ? "Đang tìm video…" : "Đi tiếp video"}
-        </button> : ready && <button type="button" disabled={busy || !label || done !== GROUP_CODES.length || !assignment}
+          </button>
+          {nextFeedback && <p role="status" className="text-sm text-muted">{nextFeedback} <Link href="/annotate" className="text-accent underline">Danh sách video</Link></p>}
+        </div> : ready && <button type="button" disabled={busy || !label || done !== GROUP_CODES.length || !assignment}
           onClick={complete} className={`self-end rounded-md border border-green bg-green px-5 py-2.5 text-sm font-semibold text-black
             transition-colors hover:bg-green/85 disabled:cursor-not-allowed disabled:border-border-strong disabled:bg-surface-2
             disabled:text-foreground/60 max-sm:self-stretch ${FOCUS}`}>
