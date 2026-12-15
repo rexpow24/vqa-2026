@@ -1,7 +1,7 @@
 {
   "group": "S",
   "version": 2,
-  "frozen_on": "2026-11-16",
+  "frozen_on": "2026-11-21",
   "source": "docs/guidelines/S-boi-canh.md",
   "question": "Thời tiết, ánh sáng, loại đường, chất liệu và tình trạng mặt đường ra sao?",
   "cells": [
@@ -148,6 +148,10 @@
         {
           "id": "surface_material.asphalt",
           "label": "nhựa"
+        },
+        {
+          "id": "surface_material.concrete",
+          "label": "bê tông"
         },
         {
           "id": "surface_material.dirt",

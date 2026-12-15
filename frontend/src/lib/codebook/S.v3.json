@@ -1,9 +1,9 @@
 {
   "group": "S",
   "version": 3,
-  "frozen_on": "2026-11-21",
+  "frozen_on": "2026-11-28",
   "source": "docs/guidelines/S-boi-canh.md",
-  "question": "Thời tiết, ánh sáng, loại đường, chất liệu và tình trạng mặt đường ra sao?",
+  "question": "Thời tiết, ánh sáng, loại đường và tình trạng mặt đường ra sao?",
   "cells": [
     {
       "id": "weather",
@@ -94,29 +94,6 @@
       ]
     },
     {
-      "id": "density",
-      "label": "Mật độ xe",
-      "required": true,
-      "options": [
-        {
-          "id": "density.sparse",
-          "label": "thưa"
-        },
-        {
-          "id": "density.dense",
-          "label": "đông"
-        },
-        {
-          "id": "density.jam",
-          "label": "ùn tắc"
-        },
-        {
-          "id": "density.unclear",
-          "label": "không rõ"
-        }
-      ]
-    },
-    {
       "id": "segment",
       "label": "Đoạn đường",
       "required": true,
@@ -139,35 +116,12 @@
           "label": "không rõ"
         }
       ]
-    },
-    {
-      "id": "surface_material",
-      "label": "Chất liệu mặt đường",
-      "required": true,
-      "options": [
-        {
-          "id": "surface_material.asphalt",
-          "label": "nhựa"
-        },
-        {
-          "id": "surface_material.concrete",
-          "label": "bê tông"
-        },
-        {
-          "id": "surface_material.dirt",
-          "label": "đất cát"
-        },
-        {
-          "id": "surface_material.unclear",
-          "label": "không rõ"
-        }
-      ]
     }
   ],
   "templates": [
     {
       "case": "Mặc định",
-      "text": "Trời {weather}, {light}, đường {road_type}( tại {segment}), mặt đường {surface_material} {surface}, mật độ xe {density}."
+      "text": "Trời {weather}, {light}, đường {road_type}( tại {segment}), mặt đường {surface}."
     }
   ]
 }

@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compose, render } from "./compose.ts";
 
-test("S.v1 fills the guideline template with the chosen labels", () => {
+test("S.v1 composes the round-1 scene fields (including density and surface_material)", () => {
   assert.equal(compose("S", {
-    weather: { option: "weather.sunny" }, light: { option: "light.day" }, road_type: { option: "road_type.one_way" },
-    segment: { option: "segment.straight" }, surface: { option: "surface.dry" }, density: { option: "density.sparse" },
-  }, { version: "S.v1" }), "Trời nắng, ban ngày, một chiều tại thẳng, mặt đường khô, mật độ xe thưa.");
+    weather: { option: "weather.no_rain" }, light: { option: "light.day" }, road_type: { option: "road_type.one_way" },
+    segment: { option: "segment.straight" }, surface: { option: "surface.dry" },
+    surface_material: { option: "surface_material.asphalt" }, density: { option: "density.sparse" },
+  }, { version: "S.v1" }), "Trời tạnh ráo, ban ngày, đường một chiều tại đoạn đường thẳng, mặt đường nhựa khô, mật độ xe thưa.");
 });
 
 const S2 = {
@@ -100,20 +101,11 @@ test("C names the parties by their E name and fills the collision pattern", () =
   "Xe máy màu đỏ chuyển sang làn bên trái, đi vào đường đi của xe ô tô (có camera hành trình), dẫn đến va chạm.");
 });
 
-test("C.v6 composes the K07 action for a person stepping down from the vehicle", () => {
+test("C.v2 composes the K07 action for a person stepping down from the vehicle", () => {
   assert.equal(compose("C", { event_type: o("event_type.collision"), subject: e("B"), object: e("A"),
     conflict_type: o("conflict_type.k07"), action: o("action.k07.motorbike_fell_person_stepped_down") },
-  { entities: ENTITIES, version: "C.v6" }),
+  { entities: ENTITIES, version: "C.v2" }),
   "Xe máy màu đỏ người trên xe bước xuống, đi vào đường đi của xe ô tô (có camera hành trình), dẫn đến va chạm.");
-});
-
-test("C.v1 near miss names who evaded, how, and the result", () => {
-  assert.equal(compose("C", { event_type: o("event_type.near_miss"), subject: e("C"), object: e("A"),
-    conflict_type: o("conflict_type.k15"), action: o("action.k15.left_to_right"),
-    evader: e("A"), evasion: o("evasion.hard_brake"), evasion_result: { option: "evasion_result.hit_other", entity: "B" } },
-  { entities: ENTITIES, version: "C.v1" }),
-  "Người đi bộ từ trái sang phải, cắt ngang phía trước xe ô tô (có camera hành trình), "
-  + "xe ô tô (có camera hành trình) phải phanh gấp, chạm vào xe máy màu đỏ.");
 });
 
 test("C drops the parts an unclear or relation-less cell leaves empty", () => {
@@ -127,44 +119,6 @@ test("C drops the parts an unclear or relation-less cell leaves empty", () => {
 test("C refuses an entity the annotator did not declare", () => {
   assert.throws(() => compose("C", { event_type: o("event_type.collision"), subject: e("D"),
     conflict_type: o("conflict_type.unclear") }, { entities: ENTITIES }), { code: "unknown_entity" });
-});
-
-test("V uses the three guideline sentences, with the free text of 'khác'", () => {
-  assert.equal(compose("V", { result: o("result.yes"), violator: e("B"), behavior: o("behavior.wrong_lane") },
-    { entities: ENTITIES }), "Xe máy màu đỏ đi sai làn, lấn làn.");
-  assert.equal(compose("V", { result: o("result.yes"), violator: e("C"), behavior: { option: "behavior.other", text: "đi vào làn xe buýt" } },
-    { entities: ENTITIES }), "Người đi bộ đi vào làn xe buýt.");
-  assert.equal(compose("V", { result: o("result.none_observed") }, { version: "V.v9" }), "Không quan sát thấy vi phạm quy tắc giao thông rõ ràng.");
-  assert.equal(compose("V", { result: o("result.unclear") }), "Không thể xác định.");
-});
-
-test("V.v3 composes multiple behaviour tags in codebook order", () => {
-  assert.equal(compose("V", { result: o("result.yes"), violator: e("B"),
-    behavior: { options: ["behavior.no_helmet", "behavior.wrong_lane"] } }, { entities: ENTITIES }),
-  "Xe máy màu đỏ đi sai làn, lấn làn và không đội mũ bảo hiểm.");
-  assert.equal(compose("V", { result: o("result.yes"), violator: o("violator.both"), parties: [
-    { party: e("A"), behavior: { options: ["behavior.wrong_lane", "behavior.no_helmet"] } },
-    { party: e("B"), behavior: { options: ["behavior.fail_to_yield"] } },
-  ] }, { entities: ENTITIES, version: "V.v3" }),
-  "Xe ô tô (có camera hành trình) đi sai làn, lấn làn và không đội mũ bảo hiểm, đồng thời xe máy màu đỏ không nhường đường.");
-});
-
-test("V.v6 composes an unidentified keeper beside a vehicle without widening older V or C", () => {
-  const slots = { result: o("result.yes"), violator: o("violator.both"), parties: [
-    { party: o("violator.unidentified"), behavior: { options: ["behavior.other"], text: "để vật nuôi đi rông" } },
-    { party: e("A"), behavior: { options: ["behavior.wrong_lane"] } },
-  ] };
-  const sentence = compose("V", slots, { version: "V.v6", entities: ENTITIES });
-  assert.match(sentence, /chủ\/người quản lý vật nuôi chưa xác định để vật nuôi đi rông/);
-  assert.equal(compose("V", { ...slots, parties: [...slots.parties].reverse() }, { version: "V.v6", entities: ENTITIES }), sentence);
-  assert.throws(() => compose("V", slots, { version: "V.v5", entities: ENTITIES }), { code: "parties" });
-  assert.throws(() => compose("V", { ...slots, parties: [slots.parties[0], slots.parties[0]] },
-    { version: "V.v6", entities: ENTITIES }), { code: "parties" });
-  assert.throws(() => compose("C", { event_type: o("event_type.collision"), subject: o("subject.both"),
-    conflict_type: o("conflict_type.k11"), parties: [
-      { party: e("A"), action: o("action.k11.left_to_right") },
-      { party: o("violator.unidentified"), action: o("action.k11.right_to_left") },
-    ] }, { entities: ENTITIES }), { code: "parties" });
 });
 
 test("O.v1 names both parties, one party, or uses the fixed sentences", () => {
@@ -248,32 +202,16 @@ test("C with both parties uses the \"Cả A và B\" pattern, parties in key orde
   + "đi vào đường đi của nhau, dẫn đến va chạm.");
   assert.equal(compose("C", { event_type: o("event_type.near_miss"), subject: o("subject.both"), conflict_type: o("conflict_type.k11"),
     parties: [{ party: e("A"), action: o("action.k11.left_to_right") }, { party: e("C"), action: o("action.k11.right_to_left") }] },
-  { entities: ENTITIES, version: "C.v1" }).endsWith(", đi vào đường đi của nhau, dẫn đến suýt va chạm."), true);
-  assert.equal(compose("C", { event_type: o("event_type.near_miss"), subject: o("subject.both"), conflict_type: o("conflict_type.k11"),
-    parties: [{ party: e("A"), action: o("action.k11.left_to_right") }, { party: e("C"), action: o("action.k11.right_to_left") }] },
   { entities: ENTITIES }).endsWith(", đi vào đường đi của nhau, suýt xảy ra va chạm."), true);
 });
 
-test("C.v2 near miss has no evasion part, and \"tốc độ cao\" reads as a phrase", () => {
+test("C.v1 near miss has no evasion part, and \"tốc độ cao\" reads as a phrase", () => {
   assert.equal(compose("C", { event_type: o("event_type.near_miss"), subject: e("C"), object: e("A"),
-    conflict_type: o("conflict_type.k15"), action: o("action.k15.left_to_right") }, { entities: ENTITIES, version: "C.v2" }),
+    conflict_type: o("conflict_type.k15"), action: o("action.k15.left_to_right") }, { entities: ENTITIES, version: "C.v1" }),
   "Người đi bộ từ trái sang phải, cắt ngang phía trước xe ô tô (có camera hành trình), suýt xảy ra va chạm.");
   assert.equal(compose("C", { event_type: o("event_type.collision"), subject: e("A"), object: e("B"),
-    conflict_type: o("conflict_type.k08"), action: o("action.k08.encroach_overtaking"), speed: o("speed.high") }, { entities: ENTITIES, version: "C.v2" }),
+    conflict_type: o("conflict_type.k08"), action: o("action.k08.encroach_overtaking"), speed: o("speed.high") }, { entities: ENTITIES, version: "C.v1" }),
   "Xe ô tô (có camera hành trình) lấn khi vượt và chạy tốc độ cao, đi đối đầu với xe máy màu đỏ, dẫn đến va chạm.");
-  assert.equal(compose("C", { event_type: o("event_type.unclear"), subject: e("B"), conflict_type: o("conflict_type.k18"),
-    action: o("action.k18.skid") }, { entities: ENTITIES, version: "C.v3" }), "Xe máy màu đỏ trượt.");
-});
-
-test("V.v2 \"cả hai bên\": one behaviour per party, one sentence when both did the same", () => {
-  const both = (a: string, b: string) => ({ result: o("result.yes"), violator: o("violator.both"),
-    parties: [{ party: e("B"), behavior: o(b) }, { party: e("A"), behavior: o(a) }] });
-  assert.equal(compose("V", both("behavior.wrong_lane", "behavior.no_slowdown_intersection"), { entities: ENTITIES, version: "V.v2" }),
-    "Xe ô tô (có camera hành trình) đi sai làn, lấn làn, đồng thời xe máy màu đỏ không giảm tốc độ qua giao lộ.");
-  assert.equal(compose("V", both("behavior.fail_to_yield", "behavior.fail_to_yield"), { entities: ENTITIES, version: "V.v2" }),
-    "Cả xe ô tô (có camera hành trình) và xe máy màu đỏ cùng không nhường đường.");
-  assert.throws(() => compose("V", { result: o("result.yes"), violator: o("violator.both"),
-    parties: [{ party: e("A"), behavior: o("behavior.wrong_lane") }] }, { entities: ENTITIES, version: "V.v2" }), { code: "parties" });
 });
 
 test("Attr names one or two parties in key order, or cannot be determined", () => {

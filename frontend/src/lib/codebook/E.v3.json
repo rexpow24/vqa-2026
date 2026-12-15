@@ -1,33 +1,33 @@
 {
   "group": "E",
   "version": 3,
-  "frozen_on": "2026-11-20",
+  "frozen_on": "2026-11-23",
   "source": "docs/guidelines/E-thuc-the.md",
-  "question": "Loại phương tiện và màu sắc của các bên liên quan là gì?",
+  "question": "Loại phương tiện và màu xe của các bên liên quan là gì?",
   "templates": [
     {
       "case": "Ô tô",
-      "text": "Xe ô tô màu [4] (có/không có camera hành trình)"
+      "text": "Xe ô tô màu [3] (có/không có camera hành trình)"
     },
     {
       "case": "Xe khách, xe tải",
-      "text": "[1] màu [4]"
+      "text": "[1] màu [3]"
     },
     {
       "case": "Xe máy",
-      "text": "Xe máy màu [4]"
+      "text": "Xe máy màu [3]"
     },
     {
       "case": "Xe đạp",
-      "text": "Xe đạp màu [4]"
+      "text": "Xe đạp"
     },
     {
-      "case": "Xe cứu thương, xe ba gác, khác",
-      "text": "[1] màu [4]"
+      "case": "Xe cứu thương, xe ba gác",
+      "text": "[1] màu [3]"
     },
     {
       "case": "Người đi bộ",
-      "text": "Người đi bộ mặc áo [5]"
+      "text": "Người đi bộ"
     },
     {
       "case": "Động vật",
@@ -35,6 +35,7 @@
     }
   ],
   "per_entity": true,
+  "max_entities": 2,
   "cells": [
     {
       "id": "type",
@@ -77,11 +78,6 @@
         {
           "id": "type.bicycle",
           "label": "xe đạp"
-        },
-        {
-          "id": "type.other",
-          "label": "khác",
-          "free_text": true
         }
       ]
     },
@@ -106,7 +102,7 @@
       "id": "vehicle_color",
       "label": "Màu xe",
       "required": false,
-      "when": "Bắt buộc chọn với ô tô; bỏ trống với người đi bộ và động vật",
+      "when": "Bắt buộc với phương tiện có màu; không áp dụng ô tô có dashcam, xe đạp, người đi bộ và động vật",
       "options": [
         {
           "id": "vehicle_color.white_gray_silver",
@@ -126,35 +122,6 @@
         },
         {
           "id": "vehicle_color.yellow",
-          "label": "vàng"
-        }
-      ],
-      "required_when": "type.car"
-    },
-    {
-      "id": "clothing_color",
-      "label": "Màu áo người điều khiển",
-      "required": false,
-      "when": "Chỉ với người đi bộ",
-      "options": [
-        {
-          "id": "clothing_color.white_gray_silver",
-          "label": "trắng, xám/bạc"
-        },
-        {
-          "id": "clothing_color.black",
-          "label": "đen"
-        },
-        {
-          "id": "clothing_color.red",
-          "label": "đỏ"
-        },
-        {
-          "id": "clothing_color.blue_green",
-          "label": "xanh"
-        },
-        {
-          "id": "clothing_color.yellow",
           "label": "vàng"
         }
       ]

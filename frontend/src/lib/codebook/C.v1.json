@@ -1,21 +1,33 @@
 {
   "group": "C",
   "version": 1,
-  "frozen_on": "2026-11-15",
+  "frozen_on": "2026-11-16",
   "source": "docs/guidelines/C-nguyen-nhan.md",
   "question": "Nguyên nhân trực tiếp hoặc hành động ngay trước va chạm là gì?",
   "templates": [
     {
       "case": "Va chạm",
-      "text": "[Chủ thể] [hành động] (và [tốc độ]), [quan hệ] [đối tượng], dẫn đến va chạm."
+      "text": "{subject} {action}( và {speed}), {relation} {object}, dẫn đến va chạm."
     },
     {
       "case": "Suýt va chạm",
-      "text": "[Chủ thể] [hành động] (và [tốc độ]), [quan hệ] [đối tượng], [bên né] phải [cách né], [kết quả né]."
+      "text": "{subject} {action}( và {speed}), {relation} {object}, suýt xảy ra va chạm."
     },
     {
-      "case": "Cả A và B",
-      "text": "[A] [hành động của A], đồng thời [B] [hành động của B], đi vào đường đi của nhau, dẫn đến [va chạm hoặc suýt va chạm]."
+      "case": "Không rõ loại sự kiện",
+      "text": "{subject} {action}( và {speed}), {relation} {object}."
+    },
+    {
+      "case": "Cả A và B, va chạm",
+      "text": "{A} {action_A}, đồng thời {B} {action_B}, đi vào đường đi của nhau, dẫn đến va chạm."
+    },
+    {
+      "case": "Cả A và B, suýt va chạm",
+      "text": "{A} {action_A}, đồng thời {B} {action_B}, đi vào đường đi của nhau, suýt xảy ra va chạm."
+    },
+    {
+      "case": "Cả A và B, không rõ loại sự kiện",
+      "text": "{A} {action_A}, đồng thời {B} {action_B}, đi vào đường đi của nhau."
     }
   ],
   "keyframes": [
@@ -426,66 +438,11 @@
         {
           "id": "speed.stationary",
           "label": "đứng yên"
-        }
-      ]
-    },
-    {
-      "id": "evader",
-      "label": "Bên né",
-      "required": false,
-      "when": "chỉ khi có né",
-      "from_entities": true,
-      "options": [
-        {
-          "id": "evader.both",
-          "label": "cả hai bên"
-        }
-      ]
-    },
-    {
-      "id": "evasion",
-      "label": "Cách né",
-      "required": false,
-      "options": [
-        {
-          "id": "evasion.hard_brake",
-          "label": "phanh gấp"
         },
         {
-          "id": "evasion.steer_left",
-          "label": "đánh lái sang trái"
-        },
-        {
-          "id": "evasion.steer_right",
-          "label": "đánh lái sang phải"
-        },
-        {
-          "id": "evasion.brake_and_steer",
-          "label": "phanh gấp và đánh lái"
-        }
-      ]
-    },
-    {
-      "id": "evasion_result",
-      "label": "Kết quả né",
-      "required": false,
-      "options": [
-        {
-          "id": "evasion_result.avoided",
-          "label": "tránh được"
-        },
-        {
-          "id": "evasion_result.fell_or_skidded",
-          "label": "ngã, trượt"
-        },
-        {
-          "id": "evasion_result.still_hit",
-          "label": "vẫn chạm"
-        },
-        {
-          "id": "evasion_result.hit_other",
-          "label": "chạm vào thực thể khác",
-          "from_entities": true
+          "id": "speed.high",
+          "label": "tốc độ cao",
+          "phrase": "chạy tốc độ cao"
         }
       ]
     }

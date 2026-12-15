@@ -1,21 +1,17 @@
 {
   "group": "C",
   "version": 2,
-  "frozen_on": "2026-11-16",
+  "frozen_on": "2026-11-29",
   "source": "docs/guidelines/C-nguyen-nhan.md",
   "question": "Nguyên nhân trực tiếp hoặc hành động ngay trước va chạm là gì?",
   "templates": [
     {
       "case": "Va chạm",
-      "text": "{subject} {action}( và {speed}), {relation} {object}, dẫn đến va chạm."
+      "text": "{subject} {action}, {relation} {object}, dẫn đến va chạm."
     },
     {
       "case": "Suýt va chạm",
-      "text": "{subject} {action}( và {speed}), {relation} {object}, suýt xảy ra va chạm."
-    },
-    {
-      "case": "Không rõ loại sự kiện",
-      "text": "{subject} {action}( và {speed}), {relation} {object}."
+      "text": "{subject} {action}, {relation} {object}, suýt xảy ra va chạm."
     },
     {
       "case": "Cả A và B, va chạm",
@@ -24,10 +20,6 @@
     {
       "case": "Cả A và B, suýt va chạm",
       "text": "{A} {action_A}, đồng thời {B} {action_B}, đi vào đường đi của nhau, suýt xảy ra va chạm."
-    },
-    {
-      "case": "Cả A và B, không rõ loại sự kiện",
-      "text": "{A} {action_A}, đồng thời {B} {action_B}, đi vào đường đi của nhau."
     }
   ],
   "keyframes": [
@@ -47,10 +39,6 @@
         {
           "id": "event_type.near_miss",
           "label": "suýt va chạm"
-        },
-        {
-          "id": "event_type.unclear",
-          "label": "không rõ"
         }
       ]
     },
@@ -176,7 +164,7 @@
         },
         {
           "id": "conflict_type.k14",
-          "label": "Băng ngang đường giữa đoạn",
+          "label": "Băng ngang đường giữa đoạn, không ở giao lộ",
           "code": "K14",
           "group": "Cắt ngang",
           "relation": "cắt ngang phía trước"
@@ -290,6 +278,11 @@
         {
           "id": "action.k07.pull_out",
           "label": "ra khỏi chỗ đỗ",
+          "parent": "conflict_type.k07"
+        },
+        {
+          "id": "action.k07.motorbike_fell_person_stepped_down",
+          "label": "người trên xe bước xuống",
           "parent": "conflict_type.k07"
         },
         {
@@ -411,38 +404,6 @@
           "id": "action.k18.tire_blowout",
           "label": "nổ lốp",
           "parent": "conflict_type.k18"
-        }
-      ]
-    },
-    {
-      "id": "speed",
-      "label": "Tốc độ",
-      "required": false,
-      "options": [
-        {
-          "id": "speed.hard_brake",
-          "label": "phanh gấp"
-        },
-        {
-          "id": "speed.sudden_stop",
-          "label": "dừng đột ngột"
-        },
-        {
-          "id": "speed.accelerate",
-          "label": "tăng tốc"
-        },
-        {
-          "id": "speed.no_slowdown",
-          "label": "không giảm tốc"
-        },
-        {
-          "id": "speed.stationary",
-          "label": "đứng yên"
-        },
-        {
-          "id": "speed.high",
-          "label": "tốc độ cao",
-          "phrase": "chạy tốc độ cao"
         }
       ]
     }

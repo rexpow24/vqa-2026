@@ -461,7 +461,7 @@ function composePrevention(book: Codebook, slots: Slots, context: ComposeContext
   const parties = Array.isArray(slots.parties) ? slots.parties as Slots[] : [];
   const options = parties.map((party) => (party.party as SlotValue | undefined)?.option).filter(Boolean);
   if (options.length === 1 && options[0] === "party.unclear" && parties.length === 1) {
-    return templateText(book, book.version >= 4 ? "C không đủ căn cứ" : "C và Attr đều không rõ");
+    return templateText(book, book.templates?.some((t) => t.case === "C không đủ căn cứ") ? "C không đủ căn cứ" : "C và Attr đều không rõ");
   }
   if (parties.some((party) => (party.party as SlotValue | undefined)?.entity === undefined)) {
     throw new ComposeError("parties", "Mỗi bên của Prev là một bên đã khai báo ở E; \"không rõ\" là bên duy nhất.");

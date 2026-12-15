@@ -45,10 +45,10 @@ test("S shows its five current cells and builds a flat payload that composes", (
 
 test("current rule codebooks retain C object and drop unclear C event", () => {
   assert.deepEqual([currentVersion("S"), currentVersion("E"), currentVersion("C"), currentVersion("V")],
-    ["S.v4", "E.v6", "C.v6", "V.v9"]);
-  const scene = getCodebook("S.v4")!;
+    ["S.v3", "E.v3", "C.v2", undefined]);
+  const scene = getCodebook("S.v3")!;
   assert.ok(scene.cells.find((cell) => cell.id === "weather")!.options!.some((option) => option.label === "tạnh ráo"));
-  const cause = getCodebook("C.v6")!;
+  const cause = getCodebook("C.v2")!;
   assert.ok(cause.cells.find((cell) => cell.id === "event_type")!.options!.every((option) => option.id !== "event_type.unclear"));
   assert.ok(cause.cells.some((cell) => cell.id === "object"));
   assert.equal(cause.cells.find((cell) => cell.id === "conflict_type")!.options!.find((option) => option.id === "conflict_type.k14")!.label,
@@ -59,7 +59,7 @@ test("current rule codebooks retain C object and drop unclear C event", () => {
 });
 
 test("K02 hides action and stores phanh gấp automatically", () => {
-  for (let version = 1; version <= 6; version++) {
+  for (let version = 1; version <= 2; version++) {
     const book = getCodebook(`C.v${version}`)!;
     assert.ok(!book.cells.find((cell) => cell.id === "action")!.options!.some((option) =>
       option.id === "action.k02.sudden_stop"));
@@ -73,10 +73,10 @@ test("K02 hides action and stores phanh gấp automatically", () => {
   assert.match(preview("C", slots, TWO)!, /phanh gấp/);
 });
 
-test("V is absent from new work and Prev.v4 is inferred from C", () => {
+test("V is absent from new work and Prev.v3 is inferred from C", () => {
   assert.deepEqual(GROUP_CODES, ["S", "E", "N", "C", "O", "R", "Attr", "Prev"]);
-  assert.equal(currentVersion("Prev"), "Prev.v4");
-  const book = getCodebook("Prev.v4")!;
+  assert.equal(currentVersion("Prev"), "Prev.v3");
+  const book = getCodebook("Prev.v3")!;
   assert.equal(book.inferred_from, "C");
   assert.ok(!book.cells.some((cell) => cell.id === "extra_action"));
   assert.ok(!book.cells.find((cell) => cell.id === "main_action")!.options!.some((option) => option.id === "main_action.wear_helmet"));
@@ -206,7 +206,7 @@ test("C \"cả hai bên\" gives one action per party, fills the two parties and 
 });
 
 test("K11 offers đi thẳng for an ego-view subject and stores the chosen action", () => {
-  for (let version = 1; version <= 6; version++) {
+  for (let version = 1; version <= 2; version++) {
     assert.ok(getCodebook(`C.v${version}`)!.cells.find((cell) => cell.id === "action")!.options!
       .some((option) => option.id === "action.k11.straight" && option.parent === "conflict_type.k11"));
   }
@@ -238,7 +238,7 @@ test("C names the subject by the role of the chosen conflict type", () => {
   const subjectOf = (state: FormState) => fields("C", state, TWO).find((item) => item.key === "outer.subject")!;
   const plain = subjectOf(emptyState());
   assert.equal(plain.label, "Chủ thể");
-  assert.equal(plain.note, getCodebook("C.v4")!.cells.find((cell) => cell.id === "subject")!.note);
+  assert.equal(plain.note, getCodebook("C.v2")!.cells.find((cell) => cell.id === "subject")!.note);
   const k04 = fill("C", TWO, [["outer.conflict_type", { option: "conflict_type.k04" }]]);
   assert.equal(subjectOf(k04).label, "Bên nào là xe đổi làn?");
   assert.deepEqual(subjectOf(k04).options.map((option) => option.id), ["subject.both", "subject.unclear"]);
@@ -265,17 +265,6 @@ test("C \"cả hai bên\" refuses the same entity twice", () => {
   assert.equal(problems("C", state, THREE)["1.party"], "Hai bên phải khác nhau.");
 });
 
-test("V asks for violator and behaviour only when there is a violation, with a short text for \"khác\"", () => {
-  assert.deepEqual(keys("V", fill("V", TWO, [["outer.result", { option: "result.none_observed" }]]), TWO),
-    ["outer.result", "outer.additional_violator"]);
-  const state = fill("V", TWO, [["outer.result", { option: "result.yes" }], ["outer.violator", { entity: "B" }],
-    ["outer.behavior", { option: "behavior.other", text: "  " }]]);
-  assert.equal(problems("V", state, TWO)["outer.behavior"], "Ghi ngắn nội dung cho lựa chọn \"khác\".");
-  const named = fill("V", TWO, [["outer.behavior", { option: "behavior.other", text: " chở hàng cồng kềnh " }]], state);
-  assert.deepEqual(buildSlots("V", named, TWO).behavior, { options: ["behavior.other"], text: "chở hàng cồng kềnh" });
-  assert.equal(problems("V", fill("V", TWO, [["outer.behavior", { option: "behavior.other", text: "x".repeat(201) }]], state), TWO)
-    ["outer.behavior"], "Tối đa 200 ký tự.");
-});
 
 test("O.v2 on a collision asks the signs, grouped by level, and derives the level as the highest (features/o-signs-max-grouped)", () => {
   const cause = { subject: { entity: "B" }, object: { entity: "A" }, event_type: { option: "event_type.collision" } };
@@ -422,58 +411,6 @@ test("stored slots load back into the same form", () => {
   }
 });
 
-test("V.v9 \"cả hai bên\" keeps multiple allowed behavior tags in each party", () => {
-  const state = fill("V", TWO, [["outer.result", { option: "result.yes" }], ["outer.violator", { option: "violator.both" }],
-    ["0.behavior", { options: ["behavior.wrong_lane", "behavior.no_helmet"] }],
-    ["1.behavior", { option: "behavior.fail_to_yield" }]]);
-  assert.deepEqual(keys("V", state, TWO), ["outer.result", "outer.violator", "0.party", "0.behavior", "1.party", "1.behavior",
-    "outer.additional_violator"]);
-  const slots = buildSlots("V", state, TWO);
-  assert.deepEqual(slots, { result: { option: "result.yes" }, violator: { option: "violator.both" },
-    parties: [{ party: { entity: "A" }, behavior: { options: ["behavior.wrong_lane", "behavior.no_helmet"] } },
-      { party: { entity: "B" }, behavior: { options: ["behavior.fail_to_yield"] } }] });
-  assert.deepEqual(problems("V", state, TWO), {});
-  assert.deepEqual(buildSlots("V", stateFromSlots("V", slots, TWO), TWO), slots);
-});
-
-test("V keeps animals out of the violator party selectors", () => {
-  const context = { entities: [TWO.entities[0], entity("B", { type: "type.animal" })] };
-  const state = fill("V", context, [["outer.result", { option: "result.yes" }],
-    ["outer.violator", { option: "violator.both" }]]);
-  const selectors = fields("V", state, context).filter((item) => item.kind === "party");
-  assert.deepEqual(selectors.map((item) => item.entities), [["A"], ["A"]]);
-  assert.ok(selectors.every((item) => item.options.length === 0));
-  assert.equal(state.parties[1].entity, undefined);
-});
-
-test("V never prefills an animal as a violator from C", () => {
-  const entities = [TWO.entities[0], entity("B", { type: "type.animal" })];
-  for (const cause of [{ subject: { entity: "B" }, conflict_type: { option: "conflict_type.k16" } },
-    { subject: { option: "subject.both" }, parties: [{ party: { entity: "A" } }, { party: { entity: "B" } }] }]) {
-    const state = prefillFromCause("V", { entities, cause });
-    assert.deepEqual(buildSlots("V", state!, { entities }).violator, undefined);
-    assert.deepEqual(buildSlots("V", state!, { entities }).result, { option: "result.unclear" });
-  }
-});
-
-test("F-V: only the coded C wrong-way event derives V; other C cases remain unclear", () => {
-  const one = prefillFromCause("V", { ...TWO, cause: { event_type: { option: "event_type.collision" }, subject: { entity: "B" },
-    object: { entity: "A" }, conflict_type: { option: "conflict_type.k09" }, action: { option: "action.k09.wrong_way_straight" } } });
-  assert.deepEqual(buildSlots("V", one!, TWO), { result: { option: "result.yes" }, violator: { entity: "B" },
-    behavior: { options: ["behavior.wrong_way"] } });
-  const both = prefillFromCause("V", { ...TWO, cause: { event_type: { option: "event_type.collision" },
-    subject: { option: "subject.both" }, conflict_type: { option: "conflict_type.k11" },
-    parties: [{ party: { entity: "B" }, action: { option: "action.k11.right_to_left" } },
-      { party: { entity: "A" }, action: { option: "action.k11.left_to_right" } }] } });
-  assert.deepEqual(buildSlots("V", both!, TWO), { result: { option: "result.unclear" } });
-  const noRule = prefillFromCause("V", { ...TWO, cause: { subject: { entity: "A" }, conflict_type: { option: "conflict_type.k18" } } });
-  assert.deepEqual(buildSlots("V", noRule!, TWO), { result: { option: "result.unclear" } });
-  assert.deepEqual(buildSlots("V", prefillFromCause("V", { ...TWO, cause: { subject: { option: "subject.unclear" } } })!, TWO),
-    { result: { option: "result.unclear" } });
-  assert.deepEqual(buildSlots("V", prefillFromCause("V", TWO)!, TWO), { result: { option: "result.unclear" } });
-  const changed = fill("V", TWO, [["outer.behavior", { option: "behavior.red_light" }]], one!);
-  assert.deepEqual([...prefilledKeys("V", changed, one, TWO)], ["outer.result", "outer.violator"]);
-});
 
 test("Attr: one or two parties, or \"không rõ\", which exclude each other", () => {
   assert.equal(problems("Attr", emptyState(), TWO)["outer.parties"], "Chưa chọn.");
@@ -489,18 +426,16 @@ test("Attr: one or two parties, or \"không rõ\", which exclude each other", ()
   }
 });
 
-test("F-v1: an answer saved with v1 keeps what v2 still has and names what it lost", () => {
-  const s1 = { weather: { option: "weather.overcast" }, light: { option: "light.day" }, road_type: { option: "road_type.one_way" },
+test("F-v1: an answer saved with v1 keeps what v3 still has and names what it lost", () => {
+  const s1 = { weather: { option: "weather.no_rain" }, light: { option: "light.day" }, road_type: { option: "road_type.one_way" },
     segment: { option: "segment.straight" }, surface: { option: "surface.dry" }, density: { option: "density.sparse" } };
   const state = stateFromSlots("S", s1, TWO);
   const slots = buildSlots("S", state, TWO);
-  assert.equal(slots.weather, undefined);
+  assert.equal(slots.weather && (slots.weather as { option: string }).option, "weather.no_rain");
   assert.equal(slots.light && (slots.light as { option: string }).option, "light.day");
-  assert.deepEqual(staleChoices("S", "S.v1", s1), { cells: { weather: "âm u" }, removed: ["Mật độ xe"] });
-  assert.deepEqual(staleChoices("C", "C.v1", { event_type: { option: "event_type.near_miss" }, evader: { entity: "A" },
-    evasion: { option: "evasion.hard_brake" } }), { cells: {}, removed: ["Bên né", "Cách né"] });
-  const s2 = { ...s1, weather: { option: "weather.no_rain" } };
-  assert.deepEqual(staleChoices("S", "S.v2", s2), { cells: {}, removed: ["Mật độ xe"] });
+  assert.deepEqual(staleChoices("S", "S.v1", s1), { cells: {}, removed: ["Mật độ xe"] });
+  assert.deepEqual(staleChoices("C", "C.v1", { event_type: { option: "event_type.near_miss" },
+    speed: { option: "speed.high" } }), { cells: {}, removed: ["Tốc độ"] });
 });
 
 test("C pair for R and O: entity subject and object, both parties in key order, nothing for unclear", () => {
@@ -559,10 +494,10 @@ test("E requires dashcam for cars and a vehicle colour only when its field appli
   });
 });
 
-test("E.v5 declares at most the two main parties (features/two-entity-subject-rules)", () => {
-  const e5 = getCodebook("E.v5")!;
-  assert.equal(e5.max_entities, 2);
-  assert.deepEqual(e5.cells, getCodebook("E.v4")!.cells);
+test("E.v3 declares at most the two main parties (features/two-entity-subject-rules)", () => {
+  const e3 = getCodebook("E.v3")!;
+  assert.equal(e3.max_entities, 2);
+  assert.equal(getCodebook("E.v2")!.max_entities, undefined);
   assert.equal(entityLimit(), 2);
   assert.deepEqual(entityProblems(TWO.entities), {});
   assert.deepEqual(entityProblems([entity("A", { type: "type.bicycle" })]), {});
@@ -576,19 +511,6 @@ test("C fills the object from the other party when E has the two main parties", 
   assert.deepEqual(object.entities, ["A"]);
 });
 
-test("V additional behavior is optional even after choosing an additional violator", () => {
-  const state = fill("V", TWO, [["outer.result", { option: "result.yes" }], ["outer.violator", { entity: "B" }],
-    ["outer.behavior", { option: "behavior.no_helmet" }], ["outer.additional_violator", { entity: "A" }]]);
-  assert.equal(fields("V", state, TWO).find((item) => item.key === "outer.additional_behavior")?.required, false);
-  assert.deepEqual(problems("V", state, TWO), {});
-  assert.deepEqual(buildSlots("V", state, TWO).additional_violator, undefined);
-  const behavior = getCodebook("V.v9")!.cells.find((cell) => cell.id === "additional_behavior")!;
-  const labels = behavior.options!.map((option) => option.label);
-  assert.ok(!labels.includes("không giảm tốc độ qua giao lộ"));
-  assert.ok(!labels.includes("vượt xe sai quy định"));
-  assert.ok(!labels.includes("không chấp hành biển báo, vạch kẻ đường"));
-  assert.ok(labels.includes("quay đầu sai quy định"));
-});
 
 test("422 codes read in Vietnamese, naming the cell", () => {
   assert.deepEqual(errorText("C", "missing_cell", "Slot answer: cell action is required"),
@@ -615,11 +537,11 @@ test("stored slots compare equal whatever their key order", async () => {
   assert.ok(sameSlots(null, undefined));
 });
 
-test("E.v6 is current: the E.v5 cells without the clothing colour (features/o-level-first)", () => {
-  assert.equal(currentVersion("E"), "E.v6");
-  const e6 = getCodebook("E.v6")!;
-  assert.deepEqual(e6.cells.map((cell) => cell.id), ["type", "dashcam", "vehicle_color"]);
-  assert.equal(e6.max_entities, 2);
+test("E.v3 is current: the E.v2 cells without the clothing colour (features/o-level-first)", () => {
+  assert.equal(currentVersion("E"), "E.v3");
+  const e3 = getCodebook("E.v3")!;
+  assert.deepEqual(e3.cells.map((cell) => cell.id), ["type", "dashcam", "vehicle_color"]);
+  assert.equal(e3.max_entities, 2);
   const ids = (cells: Record<string, string>) => entityCells(entity("A", cells).cells).map((cell) => [cell.id, cell.required]);
   assert.deepEqual(ids({ type: "type.motorbike" }), [["type", true], ["vehicle_color", true]]);
   assert.deepEqual(ids({ type: "type.car", dashcam: "dashcam.no" }), [["type", true], ["dashcam", true], ["vehicle_color", true]]);

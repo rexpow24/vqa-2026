@@ -1,7 +1,7 @@
 {
   "group": "E",
   "version": 1,
-  "frozen_on": "2026-11-15",
+  "frozen_on": "2026-11-16",
   "source": "docs/guidelines/E-thuc-the.md",
   "question": "Loại phương tiện và màu sắc của các bên liên quan là gì?",
   "templates": [
@@ -22,7 +22,11 @@
       "text": "Xe máy màu [4] do người mặc áo [5] điều khiển (chở [6] người, khi từ 2 trở lên)"
     },
     {
-      "case": "Xe ba gác, khác",
+      "case": "Xe máy điện, xe đạp điện",
+      "text": "Xe máy điện màu [4] do người mặc áo [5] điều khiển (chở [6] người, khi từ 2 trở lên)"
+    },
+    {
+      "case": "Xe cứu thương, xe ba gác, khác",
       "text": "[1] màu [4]"
     },
     {
@@ -55,8 +59,16 @@
           "label": "xe tải"
         },
         {
+          "id": "type.ambulance",
+          "label": "xe cứu thương"
+        },
+        {
           "id": "type.motorbike",
           "label": "xe máy, xe hai bánh"
+        },
+        {
+          "id": "type.electric_two_wheeler",
+          "label": "xe máy điện, xe đạp điện"
         },
         {
           "id": "type.cargo_tricycle",
@@ -165,7 +177,7 @@
       "id": "clothing_color",
       "label": "Màu áo người điều khiển",
       "required": false,
-      "when": "Chỉ với xe máy, xe hai bánh và người đi bộ",
+      "when": "Chỉ với xe máy, xe hai bánh, xe máy điện, xe đạp điện và người đi bộ",
       "options": [
         {
           "id": "clothing_color.white",
@@ -217,7 +229,7 @@
       "id": "riders",
       "label": "Số người trên xe",
       "required": false,
-      "when": "Chỉ với xe máy, xe hai bánh",
+      "when": "Chỉ với xe máy, xe hai bánh, xe máy điện, xe đạp điện",
       "options": [
         {
           "id": "riders.one",

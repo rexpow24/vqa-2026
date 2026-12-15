@@ -5,9 +5,9 @@ import test from "node:test";
 import { C_SUBJECT_ROLES, subjectRoleLabel } from "./c-roles.ts";
 import { getCodebook } from "./index.ts";
 
-const conflictOptions = () => getCodebook("C.v4")!.cells.find((cell) => cell.id === "conflict_type")!.options ?? [];
+const conflictOptions = () => getCodebook("C.v2")!.cells.find((cell) => cell.id === "conflict_type")!.options ?? [];
 
-test("every K01-K18 conflict type of C.v4 has a subject role, and nothing else does", () => {
+test("every K01-K18 conflict type of C.v2 has a subject role, and nothing else does", () => {
   const coded = conflictOptions().filter((option) => /^K\d\d$/.test(String(option.code ?? "")));
   assert.equal(coded.length, 18);
   for (const option of coded) assert.ok(C_SUBJECT_ROLES[option.id], `no role for ${option.id}`);
