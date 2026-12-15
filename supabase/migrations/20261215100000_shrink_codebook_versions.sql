@@ -2,8 +2,10 @@
 -- and normalize qa_annotations / video_entities to the target schemas.
 begin;
 
--- 1. Pause revision logging during system-wide version shrink.
+-- 1. Pause revision logging and entity-reference guard during system-wide version shrink.
+alter table public.qa_annotations disable trigger validate_qa_annotation_trigger;
 alter table public.qa_annotations disable trigger record_qa_annotation_revision_trigger;
+alter table public.video_entities disable trigger guard_referenced_entity_trigger;
 
 -- 2. Remove obsolete group V annotations and revisions.
 delete from public.qa_annotations q
@@ -3019,6 +3021,53 @@ on conflict (id) do update set
   sha256 = excluded.sha256,
   frozen_on = excluded.frozen_on;
 
+-- 3b. Update validate_video_entity() for shrunk E versions (E.v2 = old E.v4, E.v3 = old E.v6).
+create or replace function public.validate_video_entity()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare entity_type text;
+declare dashcam_choice text;
+begin
+  if tg_op = 'UPDATE' and (new.video_id, new.annotator_id, new.entity_key)
+                          is distinct from (old.video_id, old.annotator_id, old.entity_key) then
+    raise exception 'Entity ownership cannot be changed';
+  end if;
+  if not exists (select 1 from public.codebook_versions c where c.id = new.codebook_version and c.qgroup = 'E') then
+    raise exception using message = format('Slot answer: %s is not an E codebook', new.codebook_version),
+      hint = 'codebook_version';
+  end if;
+  perform public.validate_slots(new.codebook_version, new.cells, new.video_id, new.annotator_id);
+  entity_type := new.cells #>> '{type,option}';
+  dashcam_choice := new.cells #>> '{dashcam,option}';
+  if new.codebook_version in ('E.v2', 'E.v3') then
+    if entity_type = 'type.car' then
+      if dashcam_choice is null then
+        raise exception using message = 'Slot answer: car entities require dashcam', hint = 'missing_cell';
+      elsif dashcam_choice = 'dashcam.yes' and new.cells ? 'vehicle_color' then
+        raise exception using message = 'Slot answer: cars with dashcam cannot have a vehicle color', hint = 'unexpected_cell';
+      elsif dashcam_choice = 'dashcam.no' and not new.cells ? 'vehicle_color' then
+        raise exception using message = 'Slot answer: cars without dashcam require a vehicle color', hint = 'missing_cell';
+      end if;
+    elsif entity_type in ('type.bicycle', 'type.pedestrian', 'type.animal') then
+      if new.cells ? 'vehicle_color' then
+        raise exception using message = 'Slot answer: this entity type does not take a vehicle color', hint = 'unexpected_cell';
+      end if;
+      if new.cells ? 'dashcam' then
+        raise exception using message = 'Slot answer: only cars take a dashcam value', hint = 'unexpected_cell';
+      end if;
+    else
+      if not new.cells ? 'vehicle_color' then
+        raise exception using message = 'Slot answer: this vehicle requires a vehicle color', hint = 'missing_cell';
+      end if;
+      if new.cells ? 'dashcam' then
+        raise exception using message = 'Slot answer: only cars take a dashcam value', hint = 'unexpected_cell';
+      end if;
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
 -- Helper expression for normalizing one E entity cells object to E.v1 / E.v2 / E.v3.
 -- 4. Normalize and shrink video_entities (group E).
 with target_e as (
@@ -3055,38 +3104,70 @@ set
                  then jsonb_build_object('clothing_color', jsonb_build_object('option', 'clothing_color.white'))
                else '{}'::jsonb
              end
+          || case
+               when ve.cells->'type'->>'option' = 'type.car' then
+                 (case when not (ve.cells ? 'dashcam') then jsonb_build_object('dashcam', jsonb_build_object('option', 'dashcam.no')) else '{}'::jsonb end)
+                 || (case when not (ve.cells ? 'vehicle_color') then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.unclear')) else '{}'::jsonb end)
+               else '{}'::jsonb
+             end
         )
         when te.target_version = 'E.v2' then (
-          (ve.cells - 'size' - 'riders')
-          || case
-               when ve.cells->'type'->>'option' = 'type.electric_two_wheeler'
-                 then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
-               else '{}'::jsonb
-             end
-          || case
-               when ve.cells->'vehicle_color'->>'option' in (
-                 'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
-                 'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
-               )
-                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
-               else '{}'::jsonb
-             end
+          (
+            (ve.cells - 'size' - 'riders')
+            || case
+                 when ve.cells->'type'->>'option' = 'type.electric_two_wheeler'
+                   then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
+                 else '{}'::jsonb
+               end
+            || case
+                 when ve.cells->'vehicle_color'->>'option' in (
+                   'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
+                   'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
+                 )
+                   then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
+                 else '{}'::jsonb
+               end
+          )
+          - case
+              when (ve.cells->'type'->>'option' = 'type.car' and ve.cells->'dashcam'->>'option' = 'dashcam.yes')
+                   or (ve.cells->'type'->>'option' in ('type.bicycle', 'type.electric_two_wheeler', 'type.pedestrian', 'type.animal'))
+                then 'vehicle_color'
+              else '__keep__'
+            end
+          - case
+              when ve.cells->'type'->>'option' <> 'type.car'
+                then 'dashcam'
+              else '__keep__'
+            end
         )
         else (
-          (ve.cells - 'size' - 'riders' - 'clothing_color')
-          || case
-               when ve.cells->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
-                 then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
-               else '{}'::jsonb
-             end
-          || case
-               when ve.cells->'vehicle_color'->>'option' in (
-                 'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
-                 'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
-               )
-                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
-               else '{}'::jsonb
-             end
+          (
+            (ve.cells - 'size' - 'riders' - 'clothing_color')
+            || case
+                 when ve.cells->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
+                   then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
+                 else '{}'::jsonb
+               end
+            || case
+                 when ve.cells->'vehicle_color'->>'option' in (
+                   'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
+                   'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
+                 )
+                   then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
+                 else '{}'::jsonb
+               end
+          )
+          - case
+              when (ve.cells->'type'->>'option' = 'type.car' and ve.cells->'dashcam'->>'option' = 'dashcam.yes')
+                   or (ve.cells->'type'->>'option' in ('type.bicycle', 'type.electric_two_wheeler', 'type.other', 'type.pedestrian', 'type.animal'))
+                then 'vehicle_color'
+              else '__keep__'
+            end
+          - case
+              when ve.cells->'type'->>'option' <> 'type.car'
+                then 'dashcam'
+              else '__keep__'
+            end
         )
       end
 ,
@@ -3166,38 +3247,70 @@ set
                  then jsonb_build_object('clothing_color', jsonb_build_object('option', 'clothing_color.white'))
                else '{}'::jsonb
              end
+          || case
+               when (ent->'cells')->'type'->>'option' = 'type.car' then
+                 (case when not ((ent->'cells') ? 'dashcam') then jsonb_build_object('dashcam', jsonb_build_object('option', 'dashcam.no')) else '{}'::jsonb end)
+                 || (case when not ((ent->'cells') ? 'vehicle_color') then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.unclear')) else '{}'::jsonb end)
+               else '{}'::jsonb
+             end
         )
         when tq.target_version = 'E.v2' then (
-          ((ent->'cells') - 'size' - 'riders')
-          || case
-               when (ent->'cells')->'type'->>'option' = 'type.electric_two_wheeler'
-                 then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
-               else '{}'::jsonb
-             end
-          || case
-               when (ent->'cells')->'vehicle_color'->>'option' in (
-                 'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
-                 'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
-               )
-                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
-               else '{}'::jsonb
-             end
+          (
+            ((ent->'cells') - 'size' - 'riders')
+            || case
+                 when (ent->'cells')->'type'->>'option' = 'type.electric_two_wheeler'
+                   then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
+                 else '{}'::jsonb
+               end
+            || case
+                 when (ent->'cells')->'vehicle_color'->>'option' in (
+                   'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
+                   'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
+                 )
+                   then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
+                 else '{}'::jsonb
+               end
+          )
+          - case
+              when ((ent->'cells')->'type'->>'option' = 'type.car' and (ent->'cells')->'dashcam'->>'option' = 'dashcam.yes')
+                   or ((ent->'cells')->'type'->>'option' in ('type.bicycle', 'type.electric_two_wheeler', 'type.pedestrian', 'type.animal'))
+                then 'vehicle_color'
+              else '__keep__'
+            end
+          - case
+              when (ent->'cells')->'type'->>'option' <> 'type.car'
+                then 'dashcam'
+              else '__keep__'
+            end
         )
         else (
-          ((ent->'cells') - 'size' - 'riders' - 'clothing_color')
-          || case
-               when (ent->'cells')->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
-                 then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
-               else '{}'::jsonb
-             end
-          || case
-               when (ent->'cells')->'vehicle_color'->>'option' in (
-                 'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
-                 'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
-               )
-                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
-               else '{}'::jsonb
-             end
+          (
+            ((ent->'cells') - 'size' - 'riders' - 'clothing_color')
+            || case
+                 when (ent->'cells')->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
+                   then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
+                 else '{}'::jsonb
+               end
+            || case
+                 when (ent->'cells')->'vehicle_color'->>'option' in (
+                   'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
+                   'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
+                 )
+                   then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white_gray_silver'))
+                 else '{}'::jsonb
+               end
+          )
+          - case
+              when ((ent->'cells')->'type'->>'option' = 'type.car' and (ent->'cells')->'dashcam'->>'option' = 'dashcam.yes')
+                   or ((ent->'cells')->'type'->>'option' in ('type.bicycle', 'type.electric_two_wheeler', 'type.other', 'type.pedestrian', 'type.animal'))
+                then 'vehicle_color'
+              else '__keep__'
+            end
+          - case
+              when (ent->'cells')->'type'->>'option' <> 'type.car'
+                then 'dashcam'
+              else '__keep__'
+            end
         )
       end
 
@@ -3207,12 +3320,14 @@ set
         ), '[]'::jsonb)
       )
     when tq.qgroup = 'C' and tq.target_version = 'C.v1' then
-      (q.slots - 'parties' - 'evader' - 'evasion' - 'evasion_result')
+      (case when q.slots->'subject'->>'option' = 'subject.both' then q.slots else q.slots - 'parties' end)
+      - 'evader' - 'evasion' - 'evasion_result'
       || case when q.slots->'event_type'->>'option' = 'event_type.unclear'
               then jsonb_build_object('event_type', jsonb_build_object('option', 'event_type.near_miss'))
               else '{}'::jsonb end
     when tq.qgroup = 'C' and tq.target_version = 'C.v2' then
-      (q.slots - 'parties' - 'speed' - 'evader' - 'evasion' - 'evasion_result')
+      (case when q.slots->'subject'->>'option' = 'subject.both' then q.slots else q.slots - 'parties' end)
+      - 'speed' - 'evader' - 'evasion' - 'evasion_result'
       || case when q.slots->'event_type'->>'option' = 'event_type.unclear'
               then jsonb_build_object('event_type', jsonb_build_object('option', 'event_type.near_miss'))
               else '{}'::jsonb end
@@ -3360,7 +3475,9 @@ where q.draft_id = tq.draft_id
 -- 6. Remove obsolete codebook_versions rows (now unreferenced).
 delete from public.codebook_versions where id in ('S.v4', 'E.v4', 'E.v5', 'E.v6', 'C.v3', 'C.v4', 'C.v5', 'C.v6', 'O.v4', 'O.v5', 'O.v6', 'Prev.v4', 'V.v1', 'V.v2', 'V.v3', 'V.v4', 'V.v5', 'V.v6', 'V.v7', 'V.v8', 'V.v9');
 
--- 7. Re-enable revision logging.
+-- 7. Re-enable revision logging and entity-reference guard.
 alter table public.qa_annotations enable trigger record_qa_annotation_revision_trigger;
+alter table public.qa_annotations enable trigger validate_qa_annotation_trigger;
+alter table public.video_entities enable trigger guard_referenced_entity_trigger;
 
 commit;
