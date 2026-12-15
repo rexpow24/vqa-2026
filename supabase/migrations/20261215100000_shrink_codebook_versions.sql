@@ -3038,7 +3038,24 @@ update public.video_entities ve
 set
   cells = 
       case
-        when te.target_version = 'E.v1' then ve.cells
+        when te.target_version = 'E.v1' then (
+          ve.cells
+          || case
+               when ve.cells->'type'->>'option' = 'type.bicycle'
+                 then jsonb_build_object('type', jsonb_build_object('option', 'type.electric_two_wheeler'))
+               else '{}'::jsonb
+             end
+          || case
+               when ve.cells->'vehicle_color'->>'option' = 'vehicle_color.white_gray_silver'
+                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white'))
+               else '{}'::jsonb
+             end
+          || case
+               when ve.cells->'clothing_color'->>'option' = 'clothing_color.white_gray_silver'
+                 then jsonb_build_object('clothing_color', jsonb_build_object('option', 'clothing_color.white'))
+               else '{}'::jsonb
+             end
+        )
         when te.target_version = 'E.v2' then (
           (ve.cells - 'size' - 'riders')
           || case
@@ -3107,12 +3124,20 @@ update public.qa_annotations q
 set
   slots = case
     when tq.qgroup = 'S' and tq.target_version in ('S.v1', 'S.v2') then
-      jsonb_build_object(
-        'density', coalesce(q.slots->'density', jsonb_build_object('option', 'density.unclear')),
-        'surface_material', coalesce(q.slots->'surface_material', jsonb_build_object('option', 'surface_material.unclear'))
-      ) || q.slots
+      (
+        jsonb_build_object(
+          'density', coalesce(q.slots->'density', jsonb_build_object('option', 'density.unclear')),
+          'surface_material', coalesce(q.slots->'surface_material', jsonb_build_object('option', 'surface_material.unclear'))
+        ) || q.slots
+      )
+      || case when q.slots->'weather'->>'option' = 'weather.overcast'
+              then jsonb_build_object('weather', jsonb_build_object('option', 'weather.no_rain'))
+              else '{}'::jsonb end
     when tq.qgroup = 'S' and tq.target_version = 'S.v3' then
-      q.slots - 'density' - 'surface_material'
+      (q.slots - 'density' - 'surface_material')
+      || case when q.slots->'weather'->>'option' = 'weather.overcast'
+              then jsonb_build_object('weather', jsonb_build_object('option', 'weather.no_rain'))
+              else '{}'::jsonb end
     when tq.qgroup = 'E' and (q.slots ? 'entities') then
       jsonb_set(
         q.slots,
@@ -3124,7 +3149,24 @@ set
               '{cells}',
               
       case
-        when tq.target_version = 'E.v1' then (ent->'cells')
+        when tq.target_version = 'E.v1' then (
+          (ent->'cells')
+          || case
+               when (ent->'cells')->'type'->>'option' = 'type.bicycle'
+                 then jsonb_build_object('type', jsonb_build_object('option', 'type.electric_two_wheeler'))
+               else '{}'::jsonb
+             end
+          || case
+               when (ent->'cells')->'vehicle_color'->>'option' = 'vehicle_color.white_gray_silver'
+                 then jsonb_build_object('vehicle_color', jsonb_build_object('option', 'vehicle_color.white'))
+               else '{}'::jsonb
+             end
+          || case
+               when (ent->'cells')->'clothing_color'->>'option' = 'clothing_color.white_gray_silver'
+                 then jsonb_build_object('clothing_color', jsonb_build_object('option', 'clothing_color.white'))
+               else '{}'::jsonb
+             end
+        )
         when tq.target_version = 'E.v2' then (
           ((ent->'cells') - 'size' - 'riders')
           || case
@@ -3165,12 +3207,12 @@ set
         ), '[]'::jsonb)
       )
     when tq.qgroup = 'C' and tq.target_version = 'C.v1' then
-      (q.slots - 'parties')
+      (q.slots - 'parties' - 'evader' - 'evasion' - 'evasion_result')
       || case when q.slots->'event_type'->>'option' = 'event_type.unclear'
               then jsonb_build_object('event_type', jsonb_build_object('option', 'event_type.near_miss'))
               else '{}'::jsonb end
     when tq.qgroup = 'C' and tq.target_version = 'C.v2' then
-      (q.slots - 'parties' - 'speed')
+      (q.slots - 'parties' - 'speed' - 'evader' - 'evasion' - 'evasion_result')
       || case when q.slots->'event_type'->>'option' = 'event_type.unclear'
               then jsonb_build_object('event_type', jsonb_build_object('option', 'event_type.near_miss'))
               else '{}'::jsonb end
