@@ -3023,7 +3023,9 @@ on conflict (id) do update set
 -- 4. Normalize and shrink video_entities (group E).
 with target_e as (
   select
-    ve.id,
+    ve.video_id,
+    ve.annotator_id,
+    ve.entity_key,
     case
       when v.seq <= 20 then 'E.v1'
       when v.seq <= 40 then 'E.v2'
@@ -3073,13 +3075,16 @@ set
 ,
   codebook_version = te.target_version
 from target_e te
-where ve.id = te.id
+where ve.video_id = te.video_id
+  and ve.annotator_id = te.annotator_id
+  and ve.entity_key = te.entity_key
   and ve.codebook_version is distinct from te.target_version;
 
 -- 5. Normalize and shrink qa_annotations (SLOTS rows) by round (seq >= 161 -> Round 4).
 with target_q as (
   select
-    q.id,
+    q.draft_id,
+    q.annotator_id,
     d.qgroup,
     d.video_id,
     v.seq,
@@ -3119,16 +3124,16 @@ set
               '{cells}',
               
       case
-        when tq.target_version = 'E.v1' then ent->'cells'
+        when tq.target_version = 'E.v1' then (ent->'cells')
         when tq.target_version = 'E.v2' then (
-          (ent->'cells' - 'size' - 'riders')
+          ((ent->'cells') - 'size' - 'riders')
           || case
-               when ent->'cells'->'type'->>'option' = 'type.electric_two_wheeler'
+               when (ent->'cells')->'type'->>'option' = 'type.electric_two_wheeler'
                  then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
                else '{}'::jsonb
              end
           || case
-               when ent->'cells'->'vehicle_color'->>'option' in (
+               when (ent->'cells')->'vehicle_color'->>'option' in (
                  'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
                  'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
                )
@@ -3137,14 +3142,14 @@ set
              end
         )
         else (
-          (ent->'cells' - 'size' - 'riders' - 'clothing_color')
+          ((ent->'cells') - 'size' - 'riders' - 'clothing_color')
           || case
-               when ent->'cells'->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
+               when (ent->'cells')->'type'->>'option' in ('type.electric_two_wheeler', 'type.other')
                  then jsonb_build_object('type', jsonb_build_object('option', 'type.bicycle'))
                else '{}'::jsonb
              end
           || case
-               when ent->'cells'->'vehicle_color'->>'option' in (
+               when (ent->'cells')->'vehicle_color'->>'option' in (
                  'vehicle_color.white', 'vehicle_color.gray_silver', 'vehicle_color.brown',
                  'vehicle_color.other', 'vehicle_color.light', 'vehicle_color.dark', 'vehicle_color.unclear'
                )
@@ -3172,15 +3177,84 @@ set
     when tq.qgroup = 'O' and tq.target_version = 'O.v1' then
       (q.slots - 'signs' - 'parties')
       || case
-           when q.slots ? 'sign' then '{}'::jsonb
-           else jsonb_build_object('sign', jsonb_build_object('option',
-             coalesce(q.slots->'signs'->'options'->>0, 'sign.none')))
+           when (q.slots ? 'sign') and (q.slots->'sign'->>'option' in (
+             'sign.none', 'sign.scrape_stationary', 'sign.scrape_continued', 'sign.deflected',
+             'sign.sudden_stop', 'sign.vehicle_fell', 'sign.person_fell', 'sign.overturned',
+             'sign.thrown', 'sign.visible_deformation', 'sign.person_lying'
+           )) then '{}'::jsonb
+           else (
+             with mapped as (
+               select case coalesce(q.slots->'sign'->>'option', q.slots->'signs'->'options'->>0, 'sign.none')
+                 when 'sign.scrape_stationary' then 'sign.scrape_stationary'
+                 when 'sign.scrape_continued' then 'sign.scrape_continued'
+                 when 'sign.deflected' then 'sign.deflected'
+                 when 'sign.sudden_stop' then 'sign.sudden_stop'
+                 when 'sign.vehicle_fell' then 'sign.vehicle_fell'
+                 when 'sign.person_fell' then 'sign.person_fell'
+                 when 'sign.overturned' then 'sign.overturned'
+                 when 'sign.thrown' then 'sign.thrown'
+                 when 'sign.visible_deformation' then 'sign.visible_deformation'
+                 when 'sign.person_lying' then 'sign.person_lying'
+                 when 'sign.contact_balanced' then 'sign.scrape_continued'
+                 when 'sign.spun_or_lost_control' then 'sign.deflected'
+                 when 'sign.vehicle_shifted_slightly' then 'sign.deflected'
+                 when 'sign.visible_body_damage' then 'sign.visible_deformation'
+                 when 'sign.major_deformation' then 'sign.visible_deformation'
+                 when 'sign.person_thrown' then 'sign.thrown'
+                 when 'sign.vehicle_thrown' then 'sign.thrown'
+                 else 'sign.none'
+               end as s_opt
+             )
+             select jsonb_build_object(
+               'sign', jsonb_build_object('option', m.s_opt),
+               'level', jsonb_build_object('option',
+                 case
+                   when m.s_opt = 'sign.none' then 'level.none'
+                   when m.s_opt in ('sign.scrape_stationary', 'sign.scrape_continued') then 'level.minor'
+                   when m.s_opt in ('sign.deflected', 'sign.sudden_stop', 'sign.vehicle_fell', 'sign.person_fell') then 'level.moderate'
+                   else 'level.severe'
+                 end
+               )
+             )
+             from mapped m
+           )
          end
     when tq.qgroup = 'O' and tq.target_version = 'O.v2' then
       (q.slots - 'parties' - 'sign')
       || case
-           when q.slots ? 'signs' then '{}'::jsonb
-           when q.slots ? 'sign' then jsonb_build_object('signs', jsonb_build_object('options', jsonb_build_array(q.slots->'sign'->>'option')))
+           when q.slots->'level'->>'option' = 'level.unclear'
+             then jsonb_build_object('level', jsonb_build_object('option', 'level.minor'))
+           else '{}'::jsonb
+         end
+      || case
+           when q.slots ? 'signs' then
+             jsonb_build_object('signs', jsonb_build_object('options', coalesce((
+               select jsonb_agg(distinct
+                 case opt
+                   when 'sign.vehicle_shifted_slightly' then 'sign.spun_or_lost_control'
+                   else opt
+                 end
+               )
+               from jsonb_array_elements_text(q.slots->'signs'->'options') as opt
+               where opt <> 'sign.severity_unclear'
+             ), '[]'::jsonb)))
+           when q.slots ? 'sign' then
+             case
+               when q.slots->'sign'->>'option' in ('sign.none', 'sign.severity_unclear') then '{}'::jsonb
+               else jsonb_build_object('signs', jsonb_build_object('options', jsonb_build_array(
+                 case q.slots->'sign'->>'option'
+                   when 'sign.scrape_stationary' then 'sign.contact_balanced'
+                   when 'sign.scrape_continued' then 'sign.contact_balanced'
+                   when 'sign.deflected' then 'sign.spun_or_lost_control'
+                   when 'sign.sudden_stop' then 'sign.spun_or_lost_control'
+                   when 'sign.thrown' then 'sign.vehicle_thrown'
+                   when 'sign.visible_deformation' then 'sign.visible_body_damage'
+                   when 'sign.person_lying' then 'sign.person_fell'
+                   when 'sign.vehicle_shifted_slightly' then 'sign.spun_or_lost_control'
+                   else q.slots->'sign'->>'option'
+                 end
+               )))
+             end
            else '{}'::jsonb
          end
     when tq.qgroup = 'O' and tq.target_version = 'O.v3' then
@@ -3236,7 +3310,8 @@ set
   end,
   codebook_version = tq.target_version
 from target_q tq
-where q.id = tq.id
+where q.draft_id = tq.draft_id
+  and q.annotator_id = tq.annotator_id
   and tq.target_version is not null
   and q.codebook_version is distinct from tq.target_version;
 
